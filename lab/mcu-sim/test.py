@@ -123,9 +123,9 @@ exec /bin/grep "$@"
         shim = self.root / 'smartctl'
         shim.write_text(shim_text)
         shim.chmod(0o755)
-        query = [str(shim), '-n', 'standby,0', '-H', '-j', '/dev/sdb']
+        query = [str(shim), '-n', 'standby,0', '-H', '-A', '-j', '/dev/sdb']
         run = lambda args: subprocess.run(args, capture_output=True, text=True)
-        self.assertEqual(run(query).stdout.strip(), 'real -n standby,0 -H -j /dev/sdb')
+        self.assertEqual(run(query).stdout.strip(), 'real -n standby,0 -H -A -j /dev/sdb')
         (smart / 'sdb').write_text('standby 100:200\n')
         self.assertEqual(json.loads(run(query).stdout)['power_mode']['name'], 'STANDBY')
         self.assertEqual(run([str(shim), '-a', '/dev/sdb']).stdout.strip(), 'real -a /dev/sdb')

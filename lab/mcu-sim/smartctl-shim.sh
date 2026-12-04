@@ -2,7 +2,7 @@
 # LAB SIMULATION: QEMU drives never report standby or a SMART failure. Answer the
 # LED monitor's non-waking health query from a forced input; pass everything else on.
 real=@REAL_SMARTCTL@
-if [[ $# == 5 && $1 == -n && $2 == standby,0 && $3 == -H && $4 == -j && $5 =~ ^/dev/(sd[a-z]{1,2})$ ]]; then
+if [[ $# == 6 && $1 == -n && $2 == standby,0 && $3 == -H && $4 == -A && $5 == -j && $6 =~ ^/dev/(sd[a-z]{1,2})$ ]]; then
   drive=${BASH_REMATCH[1]}
   forced=/run/ugreen-mcu-lab/smart/$drive
   if [[ -r $forced ]] && read -r mode recorded < "$forced"; then

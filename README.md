@@ -45,7 +45,7 @@ recent MCU commands; LAN traffic blinks are hidden from the log unless
 **Include LAN traffic blinks** is selected. The page also lists each bay and offers the inputs QEMU cannot produce: a forced
 **Standby** (ends at the next read or write, like a drive spinning up), a forced
 **SMART failed** state, and five seconds of read-only I/O. These inputs are served
-by a `smartctl` shim that answers only the monitor's `-n standby,0 -H -j` query
+by a `smartctl` shim that answers only the monitor's `-n standby,0 -H -A -j` query
 for a forced drive; every other call reaches the real binary. The same inputs are
 available from the VM terminal:
 
