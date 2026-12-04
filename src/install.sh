@@ -94,6 +94,35 @@ rollback() {
 }
 trap rollback ERR
 step 4 'Installing files'
+# Unload a loaded driver that differs from the bundled one, so the monitor
+# started in step 7 loads the update now instead of after a reboot. The
+# driver records its checksum when loaded; older versions are compared with
+# the installed module file. A failed unload keeps the loaded driver.
+release_led_driver() {
+  local bus client
+  read -r bus < /run/ugreen-pro-leds.owned-bus || return 1
+  [[ $bus =~ ^i2c-[0-9]+$ ]] || return 1
+  client=/sys/bus/i2c/devices/${bus#i2c-}-003a
+  if [[ -e $client ]]; then printf '0x3a\n' > "/sys/bus/i2c/devices/$bus/delete_device" || return 1; fi
+  rm -f /run/ugreen-pro-leds.owned-bus
+  rmmod led_ugreen || return 1
+  rm -f /run/ugreen-pro-leds.driver
+}
+new_module=$root/payload/usr/local/lib/ugreen-pro-leds/$kernel/led-ugreen.ko
+if (( ! driver_missing )) && [[ -d /sys/module/led_ugreen && -r /run/ugreen-pro-leds.owned-bus ]]; then
+  loaded_sum=''
+  if [[ -r /run/ugreen-pro-leds.driver ]]; then read -r loaded_sum < /run/ugreen-pro-leds.driver || true
+  elif [[ -r /usr/local/lib/ugreen-pro-leds/$kernel/led-ugreen.ko ]]; then read -r loaded_sum _ < <(sha256sum "/usr/local/lib/ugreen-pro-leds/$kernel/led-ugreen.ko") || true
+  fi
+  read -r new_sum _ < <(sha256sum "$new_module") || true
+  if [[ $loaded_sum == "$new_sum" ]]; then
+    detail 'LED driver: loaded driver is current.'
+  elif release_led_driver; then
+    detail 'LED driver: updated; the new driver loads when the LED monitor starts.'
+  else
+    detail 'LED driver: the updated driver takes effect after a reboot.'
+  fi
+fi
 # Reuse any existing i2cget instead of downgrading shared tools.
 if i2cget=$(command -v i2cget); then
   detail "i2c-tools: using existing $i2cget"

@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as t:
  stop=machine/'boot/config/stop';stop.write_text('#!/bin/bash\necho unrelated-hook\n')
  script=(project/'src/install.sh').read_text()
  # Replace path literals in the test copy only.
- for path in ['/usr/local/','/boot/','/var/log/','/tmp/ugreen-pro-transaction.']:script=script.replace(path,str(machine)+path)
+ for path in ['/usr/local/','/boot/','/var/log/','/tmp/ugreen-pro-transaction.','/sys/','/run/']:script=script.replace(path,str(machine)+path)
  script=script.replace('$root/payload'+str(machine)+'/usr/local/', '$root/payload/usr/local/')
  script=script.replace('[[ ! -e /$path ]]', f'[[ ! -e "{machine}/$path" ]]')
  script=script.replace('-C / ',f'-C "{machine}" ').replace('-C /\n',f'-C "{machine}"\n')
@@ -43,8 +43,9 @@ i2cget() {{ return 0; }}
 php() {{ if [[ $(cat "$2") == CUSTOM* ]]; then echo 'DISK_ATA_PORTS=(4 3 2 1)'; else cat "$2"; fi; }}
 upgradepkg() {{ [[ $3 == '{bundle}/{PKG}.txz' && -f $3 ]] || return 4; {update_web} printf '%s\\n' '#!/bin/bash' 'device_on_ata_port() {{ [[ " {occupied} " == *" $1 "* ]] || return 1; printf "sd%s\\n" "$1"; }}' '[[ ${{BASH_SOURCE[0]}} != $0 ]] || {{ [[ $1 != start ]] || exit {1 if fail else 0}; }}' > '{monitor}'; chmod +x '{monitor}'; }}
 removepkg() {{ return 0; }}
+rmmod() {{ [[ $1 == led_ugreen && ! -e '{base}/rmmod-fails' ]] || return 1; rm -rf '{machine}/sys/module/led_ugreen'; }}
 pgrep() {{ [[ $* == '-x emhttpd' ]] && return {0 if emhttpd else 1}; return 1; }}
-export -f uname modinfo i2cget php upgradepkg removepkg pgrep
+export -f uname modinfo i2cget php upgradepkg removepkg rmmod pgrep
 '''
   return subprocess.run([bash,'-c',mocks+f'"{bash}" "{installer}" "{bundle}"'],capture_output=True,text=True)
  r=run();assert r.returncode==0,r.stderr+r.stdout
@@ -105,4 +106,30 @@ export -f uname modinfo i2cget php upgradepkg removepkg pgrep
  notified=(base/'notified').read_text()
  assert '-s|LED driver missing for kernel 6.18.61-Unraid|' in notified and '-i|alert|-l|/Plugins|' in notified,notified
  assert monitor.read_text()!=old and config.read_text()=='CUSTOM=preserved\n' and stop.read_text()==prior_stop
+ # A loaded driver that differs from the bundled one is unloaded so the new one starts now.
+ module=machine/'sys/module/led_ugreen'; owned=machine/'run/ugreen-pro-leds.owned-bus'; recorded=machine/'run/ugreen-pro-leds.driver'
+ client=machine/'sys/bus/i2c/devices/0-003a'; delete=machine/'sys/bus/i2c/devices/i2c-0/delete_device'
+ delete.parent.mkdir(parents=True)
+ import hashlib
+ bundled=hashlib.sha256((bundle/'payload/usr/local/lib/ugreen-pro-leds/6.18.64-Unraid/led-ugreen.ko').read_bytes()).hexdigest()
+ def loaded(sum_):
+  module.mkdir(parents=True,exist_ok=True);client.mkdir(parents=True,exist_ok=True);owned.parent.mkdir(exist_ok=True);owned.write_text('i2c-0\n');delete.write_text('')
+  if sum_ is None: recorded.unlink(missing_ok=True)
+  else: recorded.write_text(sum_+'\n')
+ loaded('0'*64)
+ r=run(kernel='6.18.64-Unraid');assert r.returncode==0,r.stdout+r.stderr
+ assert 'LED driver: updated; the new driver loads when the LED monitor starts.' in r.stdout,r.stdout
+ assert not module.exists() and not owned.exists() and not recorded.exists() and delete.read_text()=='0x3a\n'
+ loaded(bundled)
+ r=run(kernel='6.18.64-Unraid');assert r.returncode==0 and 'LED driver: loaded driver is current.' in r.stdout,r.stdout
+ assert module.exists() and owned.exists() and delete.read_text()==''
+ # Without a recorded checksum, the installed module file stands for the loaded driver.
+ installed=machine/'usr/local/lib/ugreen-pro-leds/6.18.64-Unraid/led-ugreen.ko';installed.parent.mkdir(parents=True,exist_ok=True);installed.write_bytes(b'')
+ loaded(None)
+ r=run(kernel='6.18.64-Unraid');assert r.returncode==0 and 'LED driver: loaded driver is current.' in r.stdout,r.stdout
+ installed.write_bytes(b'older driver')
+ (base/'rmmod-fails').touch()
+ r=run(kernel='6.18.64-Unraid');assert r.returncode==0 and 'LED driver: the updated driver takes effect after a reboot.' in r.stdout,r.stdout
+ assert module.exists()
+ (base/'rmmod-fails').unlink();module.rmdir();owned.unlink(missing_ok=True)
  print('Four-bay defaults, migration, custom mapping preservation, rollback, startup installation without a kernel driver and step-by-step output passed.')

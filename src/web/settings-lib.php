@@ -24,6 +24,7 @@ function ugreen_pro_defaults(): array
         'DISK_COLOR_FAILED' => '#ffa500',
         'DISK_BRIGHTNESS' => '179',
         'DISK_STANDBY_BREATHING' => '1',
+        'DISK_SECTOR_WARNINGS' => '1',
         'DISK_ACTIVITY_STYLE' => 'dark',
         'DISK_PULSE_MS' => '80',
         'DISK_ATA_PORTS' => '1 2 3 4',
@@ -151,6 +152,8 @@ function ugreen_pro_validate(array $input): array
             if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $value)) $errors[$key] = 'Enter a time from 00:00 to 23:59.';
         } elseif ($key === 'DISK_STANDBY_BREATHING') {
             if (!in_array($value, ['0', '1'], true)) $errors[$key] = 'Choose whether standby breathing is enabled.';
+        } elseif ($key === 'DISK_SECTOR_WARNINGS') {
+            if (!in_array($value, ['0', '1'], true)) $errors[$key] = 'Choose whether sector warnings are enabled.';
         } elseif ($key === 'DISK_ACTIVITY_STYLE') {
             if (!in_array($value, ['solid', 'dark'], true)) {
                 $errors[$key] = 'Choose a disk activity style.';

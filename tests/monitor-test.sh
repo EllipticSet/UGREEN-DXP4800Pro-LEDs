@@ -6,7 +6,7 @@ test_root=$(mktemp -d)
 trap 'rm -rf "$test_root"' EXIT
 state_dir=$test_root/state
 mkdir -p "$state_dir"
-led_path() { printf '%s/%s' "$test_root" "$1"; }
+leds_root=$test_root
 for bay in 1 2 3 4; do mkdir -p "$test_root/disk$bay"; done
 assert_file() { [[ $(cat "$1") == "$2" ]] || { echo "FAIL $1" >&2; exit 1; }; }
 # The MCU signature read is retried and the last reply is reported.
@@ -38,7 +38,7 @@ set_bay_mode 1 active
 assert_file "$test_root/disk1/invert" 1
 assert_file "$test_root/disk1/brightness" 179
 # A sleeping disk is not woken by the SMART request.
-smartctl() { [[ $1 == -n && $2 == standby,0 && $3 == -H && $4 == -j ]] || exit 1; printf '%s' "$smart_json"; }
+smartctl() { [[ $1 == -n && $2 == standby,0 && $3 == -H && $4 == -A && $5 == -j ]] || exit 1; printf '%s' "$smart_json"; }
 timeout() { shift; "$@"; }
 smart_json='{"power_mode":{"name":"STANDBY"}}'
 [[ $(disk_health_mode sda) == standby ]]
@@ -224,3 +224,90 @@ update_night_test
 assert_file "$test_root/disk3/brightness" 179
 assert_file "$test_root/disk3/shot" 1
 echo 'Dark activity pulses follow the day and night brightness.'
+
+# The default-route interface and gateway follow their keywords, whatever the route layout.
+routes=$'default nhid 12 via 10.0.0.1 dev bond0 proto static\ndefault via 192.168.1.1 dev br0'
+[[ $(route_field dev <<< "$routes") == bond0 && $(route_field via <<< "$routes") == 10.0.0.1 ]]
+[[ $(route_field dev <<< 'default dev wg0 scope link') == wg0 && -z $(route_field via <<< 'default dev wg0 scope link') ]]
+[[ $(route_field dev <<< 'default via 192.168.1.1 dev br0 proto dhcp src 192.168.1.10 metric 1003') == br0 ]]
+[[ -z $(route_field dev < /dev/null) ]]
+echo 'Default route parsing handles gateway, link-scope and nexthop routes.'
+
+# Pending or offline-uncorrectable sectors warn unless disabled.
+smart_json='{"smart_status":{"passed":true},"ata_smart_attributes":{"table":[{"id":5,"raw":{"value":8}},{"id":197,"raw":{"value":2}}]}}'
+DISK_SECTOR_WARNINGS=1
+[[ $(disk_health_mode sda) == failed ]]
+DISK_SECTOR_WARNINGS=0
+[[ $(disk_health_mode sda) == active ]]
+DISK_SECTOR_WARNINGS=1
+smart_json='{"smart_status":{"passed":true},"ata_smart_attributes":{"table":[{"id":5,"raw":{"value":8}},{"id":197,"raw":{"value":0}},{"id":198,"raw":{"value":0}}]}}'
+[[ $(disk_health_mode sda) == active ]]
+smart_json='{"power_mode":{"name":"STANDBY"}}'
+[[ $(disk_health_mode sda) == standby ]]
+echo 'Pending and offline-uncorrectable sectors warn when enabled.'
+
+# Drives that Unraid disables or reports as wrong warn; healthy, emulated and unassigned ones do not.
+unraid_disks_file=$test_root/disks.ini
+cat > "$unraid_disks_file" <<'INI'
+["parity"]
+name="parity"
+device="sdb"
+status="DISK_OK"
+color="green-on"
+["disk1"]
+name="disk1"
+device="sdc"
+status="DISK_DSBL"
+color="red-on"
+["disk2"]
+name="disk2"
+device="sdd"
+status="DISK_INVALID"
+color="yellow-on"
+["disk3"]
+name="disk3"
+device="sde"
+status="DISK_WRONG"
+color="red-blink"
+INI
+unraid_disk_disabled sdc && unraid_disk_disabled sde
+! unraid_disk_disabled sdb && ! unraid_disk_disabled sdd && ! unraid_disk_disabled sdf
+unraid_disks_file=$test_root/missing.ini
+! unraid_disk_disabled sdc
+echo 'Unraid disabled and wrong drives are detected from disks.ini.'
+
+# Turning a bay off never writes blink_type, which the driver treats as solid on.
+printf sentinel > "$test_root/disk4/blink_type"
+bay_led_off 4
+assert_file "$test_root/disk4/blink_type" sentinel
+assert_file "$test_root/disk4/brightness" 0
+bay_mode[4]='' bay_light[4]=''
+DISK_BRIGHTNESS=0
+set_bay_mode 4 active >/dev/null
+assert_file "$test_root/disk4/blink_type" sentinel
+assert_file "$test_root/disk4/brightness" 0
+DISK_BRIGHTNESS=179
+echo 'Turning drive LEDs off writes only trigger and brightness.'
+
+# The log is trimmed to its last lines once it exceeds the size limit.
+log_file=$test_root/monitor.log
+for i in $(seq 1 300); do printf 'log line %s\n' "$i"; done > "$log_file"
+LOG_MAX_BYTES=100000 LOG_KEEP_LINES=50
+trim_log
+[[ $(wc -l < "$log_file") == 300 ]]
+LOG_MAX_BYTES=1000
+trim_log >> "$log_file"
+[[ $(head -n 1 "$log_file") == 'log line 251' && $(sed -n 50p "$log_file") == 'log line 300' ]]
+tail -n 1 "$log_file" | grep -q 'Log trimmed to the last 50 lines.'
+[[ ! -e $log_file.tmp ]]
+echo 'The monitor log is trimmed above its size limit.'
+
+# pause waits on the FIFO without starting a process.
+mkfifo "$test_root/pause"
+exec {pause_fd}<> "$test_root/pause"
+sleep() { echo 'FAIL pause started sleep' >&2; exit 1; }
+start=$EPOCHREALTIME
+pause 0.2
+unset -f sleep
+(( ${EPOCHREALTIME/./} - ${start/./} >= 150000 ))
+echo 'pause waits without a sleep process.'

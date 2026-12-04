@@ -1,3 +1,15 @@
+###1.7.0
+- Show the SMART failure colour for a drive that Unraid disables or reports as wrong (red status indicator).
+- Add Sector warnings in Drives LEDs, enabled by default: pending or offline-uncorrectable sectors (SMART attributes 197 and 198) show the SMART failure colour. The check uses the existing non-waking SMART query.
+- Repeat the connectivity check every 15 seconds at most while the Internet is unavailable, so the LAN LED returns to its normal colour sooner after the connection recovers.
+- Support IPv6-only networks: Auto uses the IPv6 default route when no IPv4 default route exists, and Gateway ping uses the IPv6 gateway.
+- Detect the default-route interface and gateway from the dev and via fields of the route. Previously a default route without a gateway or with a nexthop ID could select a wrong word as the interface or gateway.
+- Send an Unraid notification when the LED monitor stops unexpectedly after startup, with a link to LED Settings. Previously the LAN and drive LEDs turned off without notice.
+- Load an updated LED driver during a plugin update instead of after the next reboot.
+- Turn LEDs off without first switching them to solid on, which could show a brief flash.
+- Keep the monitor log in RAM below 1 MiB by retaining its last 2,000 lines.
+- Wait between monitor cycles without starting processes, reducing background CPU wake-ups, and stop the monitor faster.
+
 ###1.6.6
 - Add Unraid 7.4.1 support with a rebuilt driver for 6.18.64-Unraid.
 - Retain support for Unraid 7.3.2, 7.3.3, 7.3.4 and 7.4.0.

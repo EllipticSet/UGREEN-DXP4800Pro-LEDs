@@ -225,14 +225,16 @@ function ugreen_pro_groups(): array
             ['NETWORK_COLOR_ONLINE', 'Internet available colour', 'color', 'Used when linked and the connectivity check succeeds. Default: white; traffic flashes. Gateway checks local reachability only. Edits preview immediately; Apply updates the LED.'],
             ['NETWORK_COLOR_OFFLINE', 'Internet unavailable colour', 'color', 'Used when link/checks fail; HTTPS requires both endpoints to fail. Default: orange. Preview affects only the image for 5 seconds. Stop preview or editing either LAN colour restores the normal preview. Apply saves settings.'],
             ['NETWORK_BRIGHTNESS', 'Brightness', 'number', 'Default: 70%. Percentage: 10% steps. Raw (Advanced Settings): 0–255. Zero = off.', 0, 255],
-            ['NETWORK_INTERFACE', 'Network interface', 'select', 'Interface for traffic and connectivity checks. Default: Auto follows the first default-route interface, usually br0, and shows the interface currently selected. Detected bridges, bonds, VLANs and physical ports are listed with their link state. Apply restarts monitoring.',
+            ['NETWORK_INTERFACE', 'Network interface', 'select', 'Interface for traffic and connectivity checks. Default: Auto follows the first IPv4 default-route interface, usually br0, or the IPv6 one on IPv6-only networks, and shows the interface currently selected. Detected bridges, bonds, VLANs and physical ports are listed with their link state. Apply restarts monitoring.',
                 ['auto' => 'Auto']],
         ],
         'Drives LEDs' => [
             ['DISK_COLOR', 'Healthy drive colour', 'color', 'Activity and standby colour. Default: white. Activity style controls idle lighting; Standby breathing controls sleeping drives. Initially empty bays stay off. The image previews all four LEDs; Apply updates them.'],
-            ['DISK_COLOR_FAILED', 'SMART failure colour', 'color', 'Warning for explicit SMART failure or disappearance of a detected drive, including intentional removal; Apply clears a removal warning. Default: orange; flashes 500 ms on/off. Failed queries alone are not failures. Preview affects only the image; Stop preview or editing either drive colour restores the healthy preview.'],
+            ['DISK_COLOR_FAILED', 'SMART failure colour', 'color', 'Warning for explicit SMART failure, a drive disabled by Unraid (red status), pending or uncorrectable sectors (see Sector warnings) or disappearance of a detected drive, including intentional removal; Apply clears a removal warning. Default: orange; flashes 500 ms on/off. Failed queries alone are not failures. Preview affects only the image; Stop preview or editing either drive colour restores the healthy preview.'],
             ['DISK_BRIGHTNESS', 'Brightness', 'number', 'Default: 70%. Percentage: 10% steps. Raw (Advanced Settings): 0–255. Zero = off.', 0, 255],
             ['DISK_STANDBY_BREATHING', 'Standby breathing', 'select', 'Enabled (default): sleeping drives breathe in the healthy colour, with 1 s fade in/out. Disabled: follows Activity style, dark or solid when idle, with I/O pulses. Zero brightness turns LEDs off; failure warnings are unchanged. Apply activates changes.',
+                ['1' => 'Enabled', '0' => 'Disabled']],
+            ['DISK_SECTOR_WARNINGS', 'Sector warnings', 'select', 'Enabled (default): pending or offline-uncorrectable sectors (SMART attributes 197 and 198) show the SMART failure colour. Disabled: only overall SMART failure, a drive disabled by Unraid or drive disappearance warn. Checked with SMART refresh; sleeping drives are not woken. Apply activates changes.',
                 ['1' => 'Enabled', '0' => 'Disabled']],
             ['DISK_ACTIVITY_STYLE', 'Activity style', 'select', 'Dark when idle (default) pulses on for I/O; Solid when idle pulses off. Both use the healthy colour and Activity pulse duration. Enabled standby breathing and failure flashing override this style.',
                 ['solid' => 'Solid when idle, brief off pulse for I/O', 'dark' => 'Dark when idle, brief on pulse for I/O']],
@@ -247,11 +249,11 @@ function ugreen_pro_groups(): array
             ['NIGHT_BRIGHTNESS', 'Night brightness', 'number', 'Maximum brightness during night mode; default: 20%. LEDs set lower keep their level. Zero turns the LEDs off. Percentage: 10% steps; Raw: 0–255.', 0, 255],
             ['NIGHT_KEEP_WARNINGS', 'Warnings at night', 'select', 'Normal brightness (default): Internet unavailable and drive warnings keep their configured brightness at night. Night brightness: warnings follow Night brightness, so zero hides them until Night end.',
                 ['1' => 'Normal brightness', '0' => 'Night brightness']],
-            ['CONNECTIVITY_METHOD', 'Connectivity check', 'select', 'HTTPS (default): either endpoint succeeding means available. Gateway ping checks local reachability only. Always online skips checks. No link means unavailable in every mode. Apply activates changes.',
+            ['CONNECTIVITY_METHOD', 'Connectivity check', 'select', 'HTTPS (default): either endpoint succeeding means available. Gateway ping checks local reachability only, using the IPv4 gateway or, without one, the IPv6 gateway. Always online skips checks. No link means unavailable in every mode. Apply activates changes.',
                 ['https' => 'HTTPS', 'gateway' => 'Gateway ping', 'none' => 'Always online when linked']],
             ['CONNECTIVITY_URL', 'Primary check URL', 'url', 'Primary HTTPS endpoint; default: https://unraid.net/. Must accept HEAD requests. Uses selected interface; timeouts: 2 s connection, 5 s total. Failure tries fallback. Other modes ignore it.'],
             ['CONNECTIVITY_FALLBACK_URL', 'Fallback check URL', 'url', 'Backup HTTPS endpoint; default: https://ai.ugreen.com/. Tried only if primary fails. Either succeeding keeps the available colour. Same interface/timeouts; other modes ignore it.'],
-            ['CONNECTIVITY_INTERVAL', 'Check interval (seconds)', 'number', 'Check interval: 10–3600 s; default: 60. Shorter intervals detect changes sooner but send more requests; longer intervals delay colour updates. Link/traffic handling is separate.', 10, 3600],
+            ['CONNECTIVITY_INTERVAL', 'Check interval (seconds)', 'number', 'Check interval: 10–3600 s; default: 60. While the Internet is unavailable, checks repeat every 15 s at most, so recovery shows sooner. Shorter intervals detect changes sooner but send more requests. Link/traffic handling is separate.', 10, 3600],
 
             ['DISK_ATA_PORTS', 'ATA ports for bays 1–4', 'text', 'ATA ports in left-to-right bay order; default: 1 2 3 4. Zero disables a bay; other ports must be unique. Physical ports, not array disk numbers. See mapping guide; Apply activates changes.'],
 
@@ -290,7 +292,12 @@ function ugreen_pro_network_interface_options(string $current, string $sysNet = 
 {
     $defaultRoute ??= static function (): string {
         exec('PATH=/sbin:/usr/sbin:/bin:/usr/bin ip -o route show default 2>/dev/null', $output);
-        return preg_split('/\s+/', trim($output[0] ?? ''))[4] ?? '';
+        // The interface follows "dev"; its position varies with the route type.
+        // IPv4 first; an IPv6 default route serves IPv6-only networks.
+        if (trim($output[0] ?? '') === '') exec('PATH=/sbin:/usr/sbin:/bin:/usr/bin ip -6 -o route show default 2>/dev/null', $output);
+        $words = preg_split('/\s+/', trim($output[0] ?? ''));
+        $index = array_search('dev', $words, true);
+        return $index === false ? '' : ($words[$index + 1] ?? '');
     };
     $valid = static fn(string $name): bool => (bool)preg_match('/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,14}$/', $name);
     $auto = $defaultRoute();
