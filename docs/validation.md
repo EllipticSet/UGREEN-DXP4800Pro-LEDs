@@ -1,5 +1,25 @@
 # Validation
 
+## Version 1.7.0
+
+Drive warnings covered only an explicit overall SMART failure and the disappearance of a detected drive. A drive that Unraid disabled after write errors, or one with pending or offline-uncorrectable sectors while the overall SMART result still passed, kept the healthy colour. The health check now reads `/var/local/emhttp/disks.ini` and shows the SMART failure colour for a drive whose status is `DISK_DSBL`, `DISK_DSBL_NEW` or `DISK_WRONG` or whose status colour is red; emulated (`DISK_INVALID`) drives keep their normal indication. The SMART query adds attributes (`-A`) to the existing `-n standby,0 -H` request, so sleeping drives are still not woken, and a nonzero raw value of attribute 197 or 198 shows the warning while the new Sector warnings setting is enabled (default).
+
+After a failed connectivity check, the next check waited for the full check interval, 60 seconds by default. While the Internet is unavailable, the check now repeats after at most 15 seconds.
+
+The Auto network interface and the gateway for Gateway ping were read from fixed word positions of the first IPv4 default route. A route without a gateway, such as `default dev wg0 scope link`, or with a nexthop ID, such as `default nhid 12 via 10.0.0.1 dev bond0`, shifts these positions, and IPv6-only networks have no IPv4 default route. The monitor and LED Settings now read the word after `dev`, Gateway ping the word after `via`, and both use the IPv6 default route when no IPv4 default route exists; an IPv6 gateway is pinged with `ping -6` on the selected interface.
+
+When the LED monitor exited with an error after the LED controller was bound, the LAN and drive LEDs turned off and only the monitor log recorded the cause. The monitor now sends an Unraid notification with a link to LED Settings. A stop request, a system shutdown and a startup failure, which the installer or LED Settings already report, send no notification.
+
+A plugin update stopped the monitor but kept the loaded LED driver, so a changed driver took effect only after a reboot. The monitor now records the checksum of the driver it loads. During an update, the installer compares it, or the checksum of the installed module when no record exists, with the bundled module; when they differ, it releases the I2C client and unloads the driver, and the monitor started in step 7 loads the new one. If unloading fails, the loaded driver remains and the output states that the update takes effect after a reboot.
+
+The driver treats `blink_type none` as a command to light the LED solidly. Turning a LED off wrote `none` before brightness 0, so a LED that was already off could light briefly, for example an empty bay at startup or the LAN LED at night brightness 0. Turning a LED off now writes only the trigger and brightness 0.
+
+The monitor log in `/var/log` is held in RAM and had no size limit. At startup and every hour, the monitor now keeps the last 2,000 lines once the log exceeds 1 MiB. The main loop and the workers waited with `sleep` and computed LED paths, I/O counters and standby sets in command substitutions, about 16 processes per second with four drives. They now wait with `read -t` on a private FIFO and use namerefs, so the steady-state loop starts no processes, and a stop request interrupts the wait immediately.
+
+The kernel modules are unchanged from 1.6.6.
+
+Local checks on December 4, 2026 passed the full automated suite, including new regressions for Unraid disk states, sector warnings and their setting, the offline recheck interval, IPv6-only routes and gateways, default routes without a gateway or with a nexthop ID, the unexpected-stop notification, the driver replacement during an update and its fallback, off transitions that leave `blink_type` untouched, log trimming and the process-free wait, and the package, metadata and reproducibility checks for the generated 1.7.0 installer and checksum.
+
 ## Version 1.6.6
 
 Version 1.6.6 supports Unraid 7.4.1 and retains support for Unraid 7.3.2, 7.3.3, 7.3.4 and 7.4.0. The new module was built against the checksum-pinned `6.18.64-Unraid` archive, using the existing hardening patch. Compared with `6.18.60-Unraid`, the I2C and LED kernel configuration is unchanged, and the Intel I801 SMBus driver, I2C core, I2C SMBus and LED class sources and the I2C and LED headers are identical. The settings interface, installer, LED monitor and existing kernel modules are unchanged from 1.6.5.

@@ -78,6 +78,8 @@ The plugin uses Intel SMBus I801 and the `led-ugreen` module with `write_protoco
 - Persistent settings, input validation and atomic saves. Updates preserve settings, except for migration of older default bay mappings, and attempt rollback if the new monitor fails to start.
 - Current state of the LED monitor, LAN LED and each drive bay in the corresponding tab, and a 30-second identification flash for each drive bay.
 - An Unraid notification and a warning in LED Settings when no bundled LED driver matches the running kernel, for example after an Unraid update that requires a newer plugin version. The plugin stays installed and can be updated from the Plugins page.
+- An Unraid notification when the LED monitor stops unexpectedly after startup, with a link to LED Settings.
+- Updates that change the LED driver load the new driver immediately; the LEDs turn off briefly while the driver is replaced. If the loaded driver cannot be unloaded, the new driver takes effect after a reboot.
 - Step-by-step installation, update and removal output with the detected system, each compatibility check, the selected driver, the settings action and a summary of the detected hardware.
 - Restart monitor and Download diagnostics controls in **Advanced Settings**, for troubleshooting and support requests.
 - Bundled dependencies and checksums, so installation needs no separate dependency downloads.
@@ -150,13 +152,15 @@ The **Optional drive-bay mapping (advanced users)** section in **Advanced Settin
 
 ### Network connectivity
 
-The **Network interface** menu in the LAN LED tab lists **Auto** first, followed by the detected bridges, bonds, VLANs and physical ports with their link state. Auto follows the interface of the first default route and shows it in the menu, for example **Auto (br0)**. With the Unraid default network settings (bridging enabled) this is `br0`; with bridging disabled it is `bond0` or `eth0`. Docker, VM and other virtual interfaces are not listed. A previously saved interface that is no longer present remains selectable and is marked as not detected.
+The **Network interface** menu in the LAN LED tab lists **Auto** first, followed by the detected bridges, bonds, VLANs and physical ports with their link state. Auto follows the interface of the first IPv4 default route, or of the IPv6 default route on networks without IPv4, and shows it in the menu, for example **Auto (br0)**. With the Unraid default network settings (bridging enabled) this is `br0`; with bridging disabled it is `bond0` or `eth0`. Docker, VM and other virtual interfaces are not listed. A previously saved interface that is no longer present remains selectable and is marked as not detected.
 
 | Mode | What is checked |
 | --- | --- |
 | HTTPS (default) | Link status and reachability of configured HTTPS endpoints |
-| Gateway | Link status and a ping to the default gateway |
+| Gateway | Link status and a ping to the IPv4 default gateway, or to the IPv6 gateway when no IPv4 gateway exists |
 | None | Link status only |
+
+Checks run at the configured **Check interval** (60 seconds by default). While the Internet is unavailable, they repeat every 15 seconds at most, so the LAN LED returns to its normal colour soon after the connection recovers.
 
 HTTPS checks provide an indication of Internet availability. If a configured endpoint is unavailable, or DNS filtering or a firewall blocks the request, the LAN LED can turn orange even while other sites remain accessible.
 
@@ -175,7 +179,7 @@ The table below describes the default white and orange indications. You can chan
 | LAN | Solid orange | Interface or link unavailable |
 | Drive | Off when idle, white pulses during I/O | Active drive |
 | Drive | White breathing (default), or Activity style with Standby breathing disabled | SMART reports standby |
-| Drive | Slow orange blink | Explicit SMART failure or disappearance of a previously present drive |
+| Drive | Slow orange blink | Explicit SMART failure, a drive disabled by Unraid, pending or offline-uncorrectable sectors (with **Sector warnings** enabled) or disappearance of a previously present drive |
 | Drive | Off | Initially empty mapped bay |
 | Drive | Off | Bay mapping set to `0` (disabled) |
 | Drive | Fast blink, 200 ms on / 200 ms off, full brightness | Bay identification running (30 seconds) |
@@ -184,7 +188,7 @@ The default drive activity style is **Dark when idle**, with brief white pulses 
 
 When the set of sleeping drives changes, the monitor restarts their breathing cycles together. The controller receives consecutive start commands.
 
-The monitor samples disk activity every **0.5 seconds** by default. LED pulses represent the activity collected during that interval. SMART checks use `-n standby,0` to avoid waking sleeping drives, and a failed query alone does not trigger a confirmed disk-failure indication. Removing a drive intentionally can produce the same warning as an unexpected disappearance; select **Apply** in LED Settings to clear it.
+The monitor samples disk activity every **0.5 seconds** by default. LED pulses represent the activity collected during that interval. SMART checks use `-n standby,0` to avoid waking sleeping drives, and a failed query alone does not trigger a confirmed disk-failure indication. Each SMART check also reads attributes 197 (pending sectors) and 198 (offline-uncorrectable sectors); a nonzero raw value shows the warning unless **Sector warnings** is disabled in the Drives LEDs tab. A drive that Unraid disables or reports as wrong, with a red status indicator on the Main page, also shows the warning. Emulated and rebuilding drives do not. Removing a drive intentionally can produce the same warning as an unexpected disappearance; select **Apply** in LED Settings to clear it.
 
 With night mode enabled, the indications above use the night brightness during the configured period.
 
@@ -198,6 +202,8 @@ Check the monitor and recent log entries:
 /usr/local/sbin/ugreen-pro-leds status
 tail -n 60 /var/log/ugreen-pro-leds.log
 ```
+
+The log is kept in RAM. Once it exceeds 1 MiB, the monitor keeps its last 2,000 lines; the check runs at startup and every hour.
 
 Flash a drive-bay LED for identification (bay 1–4, optional duration of 1–300 seconds), or stop it:
 
