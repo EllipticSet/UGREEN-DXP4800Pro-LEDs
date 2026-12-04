@@ -22,6 +22,14 @@ check(str_contains(ugreen_pro_render_settings($disabled), 'DISK_STANDBY_BREATHIN
 $disabled['DISK_STANDBY_BREATHING'] = 'invalid';
 [, $errors] = ugreen_pro_validate($disabled);
 check(isset($errors['DISK_STANDBY_BREATHING']), 'Invalid breathing setting must be rejected.');
+check($values['DISK_SECTOR_WARNINGS'] === '1', 'Sector warnings default to enabled.');
+$sectors = $values;
+$sectors['DISK_SECTOR_WARNINGS'] = '0';
+[$sectors, $errors] = ugreen_pro_validate($sectors);
+check($errors === [] && str_contains(ugreen_pro_render_settings($sectors), 'DISK_SECTOR_WARNINGS=0'), 'Disabled sector warnings must persist.');
+$sectors['DISK_SECTOR_WARNINGS'] = 'yes';
+[, $errors] = ugreen_pro_validate($sectors);
+check(isset($errors['DISK_SECTOR_WARNINGS']), 'Invalid sector warning setting must be rejected.');
 $file = tempnam(__DIR__, 'ugreen-settings-test-');
 check($file !== false, 'A temporary settings file is required.');
 try {
@@ -29,6 +37,8 @@ try {
     check(ugreen_pro_read_settings($file) === $values, 'Saved settings must load without changes.');
     file_put_contents($file, str_replace("DISK_STANDBY_BREATHING=1\n", '', ugreen_pro_render_settings($values)));
     check(ugreen_pro_read_settings($file)['DISK_STANDBY_BREATHING'] === '1', 'Older settings retain enabled breathing.');
+    file_put_contents($file, str_replace("DISK_SECTOR_WARNINGS=1\n", '', ugreen_pro_render_settings($values)));
+    check(ugreen_pro_read_settings($file)['DISK_SECTOR_WARNINGS'] === '1', 'Older settings enable sector warnings.');
 
 } finally {
     @unlink($file);

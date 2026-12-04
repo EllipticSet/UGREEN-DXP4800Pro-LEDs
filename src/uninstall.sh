@@ -53,6 +53,7 @@ if [[ -d /sys/module/led_ugreen ]]; then
     echo 'LED module is still loaded; removal incomplete.' >&2
     exit 1
   fi
+  rm -f /run/ugreen-pro-leds.driver
   detail 'LED driver unloaded.'
 else
   detail 'LED driver was not loaded.'

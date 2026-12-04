@@ -13,8 +13,15 @@ log_file=${UGREEN_PRO_LOG_FILE:-/var/log/ugreen-pro-leds.log}
 status_dir=${UGREEN_PRO_STATUS_DIR:-/run/ugreen-pro-leds.status}
 identify_file=${UGREEN_PRO_IDENTIFY_FILE:-/run/ugreen-pro-leds.identify}
 notify_command=/usr/local/emhttp/webGui/scripts/notify
+leds_root=/sys/class/leds
+unraid_disks_file=${UGREEN_PRO_DISKS_INI:-/var/local/emhttp/disks.ini}
 IDENTIFY_SECONDS=30
 MCU_PROBE_DELAY=0.2
+# While the Internet is unavailable, check again at most this often (seconds).
+OFFLINE_RECHECK_INTERVAL=15
+# The log lives in RAM (/var/log); trim it hourly above this size.
+LOG_MAX_BYTES=1048576
+LOG_KEEP_LINES=2000
 
 POWER_COLOR='255 255 255'
 POWER_BRIGHTNESS=179
@@ -35,6 +42,7 @@ DISK_COLOR='255 255 255'
 DISK_COLOR_FAILED='255 165 0'
 DISK_BRIGHTNESS=179
 DISK_STANDBY_BREATHING=1
+DISK_SECTOR_WARNINGS=1
 DISK_ACTIVITY_STYLE=dark
 DISK_PULSE_MS=80
 DISK_ATA_PORTS=(1 2 3 4)
@@ -58,7 +66,24 @@ fi
 
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 fail() { log "ERROR: $*" >&2; exit 1; }
-led_path() { printf '/sys/class/leds/%s' "$1"; }
+
+# Wait $1 seconds without starting a process. run() opens pause_fd on a FIFO
+# that nobody writes, so read times out; a trapped signal interrupts it at once.
+pause() {
+  if [[ -n ${pause_fd:-} ]]; then read -r -t "$1" -u "$pause_fd" _ || true
+  else sleep "$1"; fi
+}
+
+# Keep the last LOG_KEEP_LINES lines once the log exceeds LOG_MAX_BYTES. The
+# monitor appends with O_APPEND, so rewriting the file in place is safe.
+trim_log() {
+  local size
+  size=$(stat -c %s "$log_file" 2>/dev/null) || return 0
+  (( size > LOG_MAX_BYTES )) || return 0
+  { tail -n "$LOG_KEEP_LINES" "$log_file" > "$log_file.tmp" && cat "$log_file.tmp" > "$log_file"; } 2>/dev/null || true
+  rm -f "$log_file.tmp"
+  log "Log trimmed to the last $LOG_KEEP_LINES lines."
+}
 
 # Unraid notification; unavailable early in boot or outside Unraid.
 notify_admin() {
@@ -140,6 +165,10 @@ setup_hardware() {
       fail 'Another LED module is loaded. Remove other LED plugins and reboot.'
   else
     insmod "$module" write_protocol=legacy num_disk_leds=4
+    # Record the loaded driver so a plugin update can tell whether it changed.
+    local sum
+    read -r sum _ < <(sha256sum "$module")
+    printf '%s\n' "$sum" > /run/ugreen-pro-leds.driver
   fi
   local path name bus client found='' probes=''
   for path in /sys/class/i2c-dev/i2c-*; do
@@ -164,7 +193,7 @@ setup_hardware() {
   fi
   [[ -L $client/driver && $(basename "$(readlink -f "$client/driver")") == led-ugreen ]] || fail 'LED MCU failed to bind.'
   for name in power netdev disk1 disk2 disk3 disk4; do
-    path=$(led_path "$name")
+    path=$leds_root/$name
     [[ $(readlink -f "$path/device") == "$(readlink -f "$client")" && -w $path/color && -w $path/blink_type ]] ||
       fail "Unexpected LED owner or missing interface: $name"
   done
@@ -176,8 +205,16 @@ pick_network_interface() {
   if [[ $NETWORK_INTERFACE != auto ]]; then
     printf '%s\n' "$NETWORK_INTERFACE"
   else
-    ip -o route show default | awk 'NR == 1 { print $5 }'
+    # IPv4 first; an IPv6 default route serves IPv6-only networks.
+    { ip -o route show default || true; ip -6 -o route show default || true; } 2>/dev/null | route_field dev
   fi
+}
+
+# Print the word after $1 (dev or via) in the first route line. Field positions
+# vary: routes without a gateway or with a nexthop ID shift them. The whole
+# input is read, so the producer never receives SIGPIPE under pipefail.
+route_field() {
+  awk -v key="$1" '!done { for (i = 1; i < NF; ++i) if ($i == key) { print $(i + 1); break }; done = 1 }'
 }
 
 https_reachable() {
@@ -194,8 +231,13 @@ internet_reachable() {
       https_reachable "$iface" "$CONNECTIVITY_URL" ||
         https_reachable "$iface" "$CONNECTIVITY_FALLBACK_URL" ;;
     gateway)
-      gateway=$(ip -4 route show default dev "$iface" | awk 'NR == 1 { print $3 }')
-      [[ -n $gateway ]] && ping -n -c 1 -W 2 -I "$iface" "$gateway" >/dev/null 2>&1 ;;
+      # The IPv6 gateway serves when the IPv4 default route has none, also
+      # when an IPv4 route without a gateway (default dev wg0) exists.
+      gateway=$(ip -4 route show default dev "$iface" 2>/dev/null | route_field via || true)
+      [[ -n $gateway ]] || gateway=$(ip -6 route show default dev "$iface" 2>/dev/null | route_field via || true)
+      [[ -n $gateway ]] || return 1
+      if [[ $gateway == *:* ]]; then ping -6 -n -c 1 -W 2 -I "$iface" "$gateway" >/dev/null 2>&1
+      else ping -n -c 1 -W 2 -I "$iface" "$gateway" >/dev/null 2>&1; fi ;;
     none) return 0 ;;
     *) fail "Unknown CONNECTIVITY_METHOD: $CONNECTIVITY_METHOD" ;;
   esac
@@ -224,8 +266,8 @@ configure_network() {
   fi
   if (( NETWORK_BRIGHTNESS == 0 )); then
     if [[ ${current_network_mode:-} != off ]]; then
+      # Brightness 0 alone turns the LED off; blink_type none would light it first.
       printf 'none\n' > /sys/class/leds/netdev/trigger
-      printf 'none\n' > /sys/class/leds/netdev/blink_type
       printf '0\n' > /sys/class/leds/netdev/brightness
       current_network_mode=off
     fi
@@ -236,8 +278,13 @@ configure_network() {
   if [[ -n $iface && $carrier == 1 ]]; then
     if [[ ${current_network_interface:-} != "$iface" || ${current_network_mode:-} == down ]] ||
        (( SECONDS >= ${next_connectivity_check:-0} )); then
-      if internet_reachable "$iface"; then network_online=1; else network_online=0; fi
-      next_connectivity_check=$((SECONDS + CONNECTIVITY_INTERVAL))
+      if internet_reachable "$iface"; then
+        network_online=1
+        next_connectivity_check=$((SECONDS + CONNECTIVITY_INTERVAL))
+      else
+        network_online=0
+        next_connectivity_check=$((SECONDS + (CONNECTIVITY_INTERVAL < OFFLINE_RECHECK_INTERVAL ? CONNECTIVITY_INTERVAL : OFFLINE_RECHECK_INTERVAL)))
+      fi
     fi
     if [[ ${network_online:-0} == 1 ]]; then mode=online; else mode=offline; fi
   fi
@@ -246,7 +293,7 @@ configure_network() {
   if [[ ${current_network_interface:-} != "$iface" || ${current_network_mode:-} != "$mode" ||
         ${current_network_level:-} != "$level" ]]; then
     printf 'none\n' > /sys/class/leds/netdev/trigger
-    printf 'none\n' > /sys/class/leds/netdev/blink_type
+    (( level == 0 )) || printf 'none\n' > /sys/class/leds/netdev/blink_type
     printf '%s\n' "$color" > /sys/class/leds/netdev/color
     printf '%s\n' "$level" > /sys/class/leds/netdev/brightness
     if [[ $mode != down ]] && (( level > 0 )); then
@@ -268,7 +315,7 @@ configure_network() {
 network_worker() {
   trap - EXIT
   trap 'exit 0' TERM INT
-  while :; do configure_network; for ((pause=0; pause<5; pause++)); do sleep 1; done; done
+  while :; do configure_network; pause 5; done
 }
 
 device_on_ata_port() {
@@ -288,13 +335,17 @@ device_on_ata_port() {
 # bay_mode holds the drive state; bay_light the lighting applied ("mode brightness").
 declare -A bay_device bay_signature bay_mode bay_light
 
-# Sectors read and written; SMART commands do not change these counters.
+# Store in $1 the sectors read and written by device $2 (no subshell).
+# SMART commands do not change these counters.
+# shellcheck disable=SC2034  # signature_out is a nameref to the caller.
 disk_signature() {
+  local -n signature_out=$1
   local -a counters
-  [[ -r /sys/class/block/$1/stat ]] || return 1
-  read -r -a counters < "/sys/class/block/$1/stat" || return 1
+  signature_out=''
+  [[ -r /sys/class/block/$2/stat ]] || return 1
+  read -r -a counters < "/sys/class/block/$2/stat" || return 1
   (( ${#counters[@]} >= 7 )) || return 1
-  printf '%s:%s\n' "${counters[2]}" "${counters[6]}"
+  signature_out="${counters[2]}:${counters[6]}"
 }
 
 set_bay_mode() {
@@ -307,11 +358,10 @@ set_bay_mode() {
   [[ ${bay_mode[$bay]:-} == "$mode" && ${bay_light[$bay]:-} == "$lighting_mode $brightness" ]] && return 0
   # An identified bay keeps flashing; its mode is applied when identification ends.
   if [[ $bay == "${identify_bay:-}" ]]; then bay_mode[$bay]=$mode; bay_light[$bay]=''; return 0; fi
-  path=$(led_path "disk$bay")
+  path=$leds_root/disk$bay
   printf 'none\n' > "$path/trigger"
   case $lighting_mode in
     off)
-      printf 'none\n' > "$path/blink_type"
       printf '0\n' > "$path/brightness" ;;
     active)
       printf 'none\n' > "$path/blink_type"
@@ -355,18 +405,34 @@ set_bay_mode() {
   log "disk$bay: $mode, brightness $brightness."
 }
 
+# Pending (197) and offline-uncorrectable (198) sectors warn when
+# DISK_SECTOR_WARNINGS=1; Unraid reports both as SMART attribute warnings.
 disk_health_mode() {
   local device=$1 status
-  status=$(timeout 5 smartctl -n standby,0 -H -j "/dev/$device" 2>/dev/null || true)
+  status=$(timeout 5 smartctl -n standby,0 -H -A -j "/dev/$device" 2>/dev/null || true)
   [[ -n $status ]] || { printf 'active\n'; return; }
-  jq -r 'if ((.power_mode.name // "") | ascii_upcase) == "STANDBY" then "standby"
-         elif .smart_status.passed == false then "failed"
-         else "active" end' <<< "$status" 2>/dev/null || printf 'active\n'
+  jq -r --arg sectors "$DISK_SECTOR_WARNINGS" \
+    'if ((.power_mode.name // "") | ascii_upcase) == "STANDBY" then "standby"
+     elif .smart_status.passed == false then "failed"
+     elif $sectors == "1" and ([.ata_smart_attributes.table[]? | select(.id == 197 or .id == 198) | .raw.value // 0] | any(. > 0)) then "failed"
+     else "active" end' <<< "$status" 2>/dev/null || printf 'active\n'
+}
+
+# Succeed when Unraid marks device $1 disabled or wrong (red status indicator).
+unraid_disk_disabled() {
+  [[ -r $unraid_disks_file ]] || return 1
+  awk -v dev="$1" '
+    function check() { if (d == dev && bad) found = 1; d = ""; bad = 0 }
+    /^\[/ { check(); next }
+    /^device=/ { d = $0; sub(/^device="?/, "", d); sub(/"$/, "", d) }
+    /^status="?DISK_(DSBL|DSBL_NEW|WRONG)"?$/ { bad = 1 }
+    /^color="?red-/ { bad = 1 }
+    END { check(); exit !found }' "$unraid_disks_file" 2>/dev/null
 }
 
 refresh_bay_health() {
-  local bay device mode recorded before after
-  before=$(standby_bays)
+  local bay device mode recorded current before after
+  standby_bays before
   for bay in 1 2 3 4; do
     device=${bay_device[$bay]:-}
     [[ -n $device ]] || continue
@@ -375,19 +441,23 @@ refresh_bay_health() {
     if [[ -r $state_dir/"$device" ]]; then read -r mode recorded < "$state_dir/$device" || mode=active; fi
     [[ $mode == active || $mode == standby || $mode == failed ]] || mode=active
     # A standby result is stale if I/O occurred after the SMART check started.
-    if [[ $mode == standby && -n $recorded && $(disk_signature "$device" || true) != "$recorded" ]]; then
+    disk_signature current "$device" || true
+    if [[ $mode == standby && -n $recorded && $current != "$recorded" ]]; then
       mode=active
     fi
     set_bay_mode "$bay" "$mode"
   done
-  after=$(standby_bays)
+  standby_bays after
   if [[ $before != "$after" && -n $after ]]; then synchronize_standby_breathing; fi
 }
 
+# Store in $1 the bays whose LEDs breathe for standby.
 standby_bays() {
+  local -n bays_out=$1
   local bay
+  bays_out=''
   for bay in 1 2 3 4; do
-    [[ ${bay_light[$bay]:-} != standby\ * ]] || printf '%s ' "$bay"
+    [[ ${bay_light[$bay]:-} != standby\ * ]] || bays_out+="$bay "
   done
   return 0
 }
@@ -400,12 +470,12 @@ synchronize_standby_breathing() {
   # Writing breath alone is insufficient: the driver caches unchanged modes.
   for bay in 1 2 3 4; do
     [[ ${bay_light[$bay]:-} == standby\ * && $bay != "${identify_bay:-}" ]] || continue
-    path=$(led_path "disk$bay")
+    path=$leds_root/disk$bay
     printf 'none\n' > "$path/blink_type"
   done
   for bay in 1 2 3 4; do
     [[ ${bay_light[$bay]:-} == standby\ * && $bay != "${identify_bay:-}" ]] || continue
-    path=$(led_path "disk$bay")
+    path=$leds_root/disk$bay
     printf 'breath 1000 1000\n' > "$path/blink_type"
   done
 }
@@ -414,15 +484,14 @@ bay_led_off() {
   local path
   [[ $1 != "${identify_bay:-}" ]] || return 0
   bay_light[$1]=''
-  path=$(led_path "disk$1")
+  path=$leds_root/disk$1
   printf 'none\n' > "$path/trigger"
-  printf 'none\n' > "$path/blink_type"
   printf '0\n' > "$path/brightness"
 }
 
 configure_bay() {
   local bay=$1 port=$2 led="disk$1" device path
-  path=$(led_path "$led")
+  path=$leds_root/$led
   [[ -d $path ]] || return 0
   if [[ $port == 0 ]]; then
     if [[ ${bay_mode[$bay]:-} != disabled ]]; then
@@ -460,8 +529,8 @@ poll_disk_activity() {
   for bay in 1 2 3 4; do
     device=${bay_device[$bay]:-}
     [[ -n $device ]] || continue
-    signature=$(disk_signature "$device") || continue
-    path=$(led_path "disk$bay")
+    disk_signature signature "$device" || continue
+    path=$leds_root/disk$bay
     if [[ -n ${bay_signature[$bay]:-} && ${bay_signature[$bay]} != "$signature" ]]; then
       if [[ ${bay_mode[$bay]:-} == standby ]]; then
         rm -f -- "$state_dir/$device"
@@ -484,7 +553,7 @@ check_identify() {
     [[ $bay != "${identify_bay:-}" ]] || return 0
     end_identify
     identify_bay=$bay
-    path=$(led_path "disk$bay")
+    path=$leds_root/disk$bay
     printf 'none\n' > "$path/trigger"
     printf '%s\n' "$DISK_COLOR" > "$path/color"
     printf '255\n' > "$path/brightness"
@@ -530,19 +599,20 @@ bays_status() {
 }
 
 health_worker() {
-  local port device mode signature pause
+  local port device mode signature
   trap - EXIT
   trap 'exit 0' TERM INT
   while :; do
     for port in "${DISK_ATA_PORTS[@]}"; do
       device=$(device_on_ata_port "$port" || true)
       [[ -n $device ]] || continue
-      signature=$(disk_signature "$device" || true)
+      disk_signature signature "$device" || true
       mode=$(disk_health_mode "$device")
+      if [[ $mode != failed ]] && unraid_disk_disabled "$device"; then mode=failed; fi
       printf '%s %s\n' "$mode" "$signature" > "$state_dir/$device.tmp"
       mv -f "$state_dir/$device.tmp" "$state_dir/$device"
     done
-    for ((pause=0; pause<DISK_STATUS_INTERVAL; pause++)); do sleep 1; done
+    pause "$DISK_STATUS_INTERVAL"
   done
 }
 
@@ -566,7 +636,11 @@ update_night() {
 }
 
 cleanup() {
-  local child bay
+  local status=$? child bay
+  # An exit other than stop (TERM) after startup leaves the LEDs uncontrolled.
+  if [[ ${hardware_ready:-0} == 1 && $status != 0 ]]; then
+    notify_admin 'LED monitor stopped unexpectedly' 'LAN and drive LEDs are off. Restart monitor in LED Settings > Advanced Settings > Troubleshooting; details are in /var/log/ugreen-pro-leds.log.'
+  fi
   for child in "${network_pid:-}" "${health_pid:-}"; do
     [[ -n $child ]] || continue
     kill "$child" 2>/dev/null || true
@@ -577,13 +651,11 @@ cleanup() {
   # Release LEDs managed by this monitor and turn them off. Leave power on.
   if [[ ${hardware_ready:-0} == 1 ]]; then
     printf 'none\n' > /sys/class/leds/netdev/trigger || true
-    printf 'none\n' > /sys/class/leds/netdev/blink_type || true
     printf '0\n' > /sys/class/leds/netdev/brightness || true
     for bay in 1 2 3 4; do
       [[ ${DISK_ATA_PORTS[bay-1]} != 0 || $bay == "${identify_bay:-}" ]] || continue
-      printf 'none\n' > "/sys/class/leds/disk$bay/trigger" || true
-      printf 'none\n' > "/sys/class/leds/disk$bay/blink_type" || true
-      printf '0\n' > "/sys/class/leds/disk$bay/brightness" || true
+      printf 'none\n' > "$leds_root/disk$bay/trigger" || true
+      printf '0\n' > "$leds_root/disk$bay/brightness" || true
     done
   fi
   rm -f "$pid_file" "$ready_file" "$identify_file"
@@ -603,6 +675,9 @@ run() {
   setup_hardware
   hardware_ready=1
   state_dir=$(mktemp -d /run/ugreen-pro-leds.health.XXXXXX)
+  mkfifo "$state_dir/.pause"
+  exec {pause_fd}<> "$state_dir/.pause"
+  trim_log
   update_night
   local power_level
   led_level power_level "$POWER_BRIGHTNESS"
@@ -619,7 +694,7 @@ run() {
   health_worker 9>&- &
   health_pid=$!
   printf ready > "$ready_file"
-  local bay next_refresh=0 next_disk_status=0
+  local bay next_refresh=0 next_disk_status=0 next_log_trim=$((SECONDS + 3600))
   while :; do
     if (( SECONDS >= next_refresh )); then
       for bay in 1 2 3 4; do
@@ -637,7 +712,11 @@ run() {
     poll_disk_activity
     kill -0 "$network_pid" 2>/dev/null || fail 'Network worker stopped.'
     kill -0 "$health_pid" 2>/dev/null || fail 'Health worker stopped.'
-    sleep "$POLL_INTERVAL"
+    if (( SECONDS >= next_log_trim )); then
+      trim_log
+      next_log_trim=$((SECONDS + 3600))
+    fi
+    pause "$POLL_INTERVAL"
   done
 }
 
@@ -691,7 +770,6 @@ case ${1:-} in
       if (( POWER_BRIGHTNESS > 0 )); then
         printf 'blink 500 500\n' > /sys/class/leds/power/blink_type
       else
-        printf 'none\n' > /sys/class/leds/power/blink_type
         printf '0\n' > /sys/class/leds/power/brightness
       fi
     fi
