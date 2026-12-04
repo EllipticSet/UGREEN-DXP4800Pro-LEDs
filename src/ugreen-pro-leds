@@ -231,7 +231,10 @@ internet_reachable() {
       https_reachable "$iface" "$CONNECTIVITY_URL" ||
         https_reachable "$iface" "$CONNECTIVITY_FALLBACK_URL" ;;
     gateway)
-      gateway=$({ ip -4 route show default dev "$iface" || true; ip -6 route show default dev "$iface" || true; } 2>/dev/null | route_field via)
+      # The IPv6 gateway serves when the IPv4 default route has none, also
+      # when an IPv4 route without a gateway (default dev wg0) exists.
+      gateway=$(ip -4 route show default dev "$iface" 2>/dev/null | route_field via || true)
+      [[ -n $gateway ]] || gateway=$(ip -6 route show default dev "$iface" 2>/dev/null | route_field via || true)
       [[ -n $gateway ]] || return 1
       if [[ $gateway == *:* ]]; then ping -6 -n -c 1 -W 2 -I "$iface" "$gateway" >/dev/null 2>&1
       else ping -n -c 1 -W 2 -I "$iface" "$gateway" >/dev/null 2>&1; fi ;;

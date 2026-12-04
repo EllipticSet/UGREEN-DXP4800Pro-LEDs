@@ -233,6 +233,10 @@ NETWORK_INTERFACE=auto route4=''
 CONNECTIVITY_METHOD=gateway
 internet_reachable br0
 [[ $(cat "$sim/ping") == '-6 -n -c 1 -W 2 -I br0 fe80::1 ' ]]
+# An IPv4 default route without a gateway still falls back to the IPv6 gateway.
+route4='default dev br0 scope link'
+internet_reachable br0
+[[ $(cat "$sim/ping") == '-6 -n -c 1 -W 2 -I br0 fe80::1 ' ]]
 route4='default via 192.168.1.1 dev eth0'
 [[ $(pick_network_interface) == eth0 ]]
 internet_reachable br0
