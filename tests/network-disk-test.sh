@@ -168,6 +168,15 @@ network_checked='' next_connectivity_check=0
 configure_network >/dev/null
 checked=$(sed -n 's/^checked=//p' "$status_dir/network")
 [[ $checked =~ ^[0-9]+$ ]] && (( checked >= before && checked <= EPOCHSECONDS ))
+# Check now: a request file forces a check before the interval expires.
+check_file=$sim/check
+calls_before=$connectivity_calls
+next_connectivity_check=$((SECONDS + 3600))
+configure_network >/dev/null
+[[ $connectivity_calls == "$calls_before" ]]
+: > "$check_file"
+configure_network >/dev/null
+[[ $connectivity_calls == $((calls_before + 1)) && ! -e $check_file ]]
 night_active() { return 1; }
 reachable=1 next_connectivity_check=0
 configure_network >/dev/null

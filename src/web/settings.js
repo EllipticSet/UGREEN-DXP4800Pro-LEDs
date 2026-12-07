@@ -69,21 +69,255 @@
   });
 })();
 (() => {
-  // Night mode settings are shown only while night mode is enabled.
+  // Night mode settings are shown only while night mode is enabled; URL and
+  // interval fields only for the connectivity methods that use them.
   const mode = document.querySelector('select[name="NIGHT_MODE"]');
   if (!mode || mode.dataset.initialized) return;
   mode.dataset.initialized = 'true';
-  const fields = [...document.querySelectorAll('[data-night-field]')];
+  const toggle = (row, visible) => {
+    row.hidden = !visible;
+    const help = row.nextElementSibling;
+    if (help && help.matches('blockquote.inline_help')) help.hidden = !visible;
+  };
   function update() {
-    const enabled = mode.value === '1';
-    fields.forEach(field => {
-      field.hidden = !enabled;
-      const help = field.nextElementSibling;
-      if (help && help.matches('blockquote.inline_help')) help.hidden = !enabled;
+    document.querySelectorAll('[data-night-field]').forEach(row => toggle(row, mode.value === '1'));
+    document.querySelectorAll('[data-show-when]').forEach(row => {
+      const [key, values] = row.dataset.showWhen.split('=');
+      const field = document.querySelector(`[name="${key}"]`);
+      toggle(row, !field || values.split(',').includes(field.value));
     });
   }
-  mode.addEventListener('change', update);
+  document.addEventListener?.('change', event => { if (event.target.closest?.('.nas-front-settings')) update(); });
   update();
+})();
+(() => {
+  // Richer controls on top of the native fields, which stay in the form and
+  // keep their names: colour swatches, brightness sliders and segmented choices.
+  if (typeof window === 'undefined' || window.ugreenControls) return;
+  window.ugreenControls = true;
+  const SWATCHES = ['#ffffff', '#3ba8ff', '#22c55e', '#ffa500', '#ff0000', '#a855f7'];
+  const SEGMENTED = ['DISK_STANDBY_BREATHING', 'DISK_SECTOR_WARNINGS', 'DISK_ACTIVITY_STYLE', 'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_KEEP_WARNINGS'];
+  const fire = field => ['input', 'change'].forEach(type => field.dispatchEvent(new Event(type, { bubbles: true })));
+  const make = (tag, className, text) => {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  };
+  function colours(input) {
+    const hex = make('span', 'nas-hex');
+    const swatches = make('span', 'nas-swatches');
+    swatches.setAttribute('role', 'group');
+    swatches.setAttribute('aria-label', 'Colour presets');
+    const sync = () => {
+      hex.textContent = input.value.toUpperCase();
+      swatches.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.colour === input.value.toLowerCase())));
+    };
+    SWATCHES.forEach(colour => {
+      const button = make('button', 'nas-swatch');
+      button.type = 'button';
+      button.dataset.colour = colour;
+      button.style.setProperty('--swatch', colour);
+      button.setAttribute('aria-label', `Use ${colour.toUpperCase()}`);
+      button.addEventListener('click', () => { input.value = colour; fire(input); });
+      swatches.appendChild(button);
+    });
+    input.after(hex, swatches);
+    ['input', 'change'].forEach(type => input.addEventListener(type, sync));
+    sync();
+  }
+  function slider(field) {
+    const range = make('input', 'nas-range');
+    range.type = 'range';
+    range.setAttribute('aria-labelledby', field.getAttribute('aria-labelledby') || '');
+    const output = make('output', 'nas-range-value');
+    const wrap = make('span', 'nas-range-wrap');
+    if (field.tagName === 'SELECT') {
+      range.min = '0';
+      range.max = String(field.options.length - 1);
+      range.step = '1';
+      const sync = () => {
+        range.value = String(field.selectedIndex);
+        output.textContent = field.options[field.selectedIndex]?.text || '';
+        range.setAttribute('aria-valuetext', output.textContent);
+      };
+      range.addEventListener('input', () => { field.selectedIndex = Number(range.value); fire(field); });
+      field.addEventListener('change', sync);
+      field.classList.add('nas-native-hidden');
+      wrap.append(range, output);
+      field.after(wrap);
+      sync();
+    } else {
+      range.min = field.min || '0';
+      range.max = field.max || '255';
+      range.step = field.step || '1';
+      const sync = () => { range.value = field.value; };
+      range.addEventListener('input', () => { field.value = range.value; fire(field); });
+      field.addEventListener('input', sync);
+      field.classList.add('nas-range-number');
+      field.before(wrap);
+      wrap.append(range, field);
+      sync();
+    }
+  }
+  function segmented(select) {
+    const group = make('span', 'nas-segmented');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-labelledby', select.getAttribute('aria-labelledby') || '');
+    const buttons = [...select.options].map(option => {
+      // The first part of a long label is enough on a button; help keeps the details.
+      const button = make('button', '', option.text.split(',')[0].replace(/\s*\(.*\)$/, ''));
+      button.type = 'button';
+      button.dataset.value = option.value;
+      button.title = option.text;
+      button.addEventListener('click', () => { select.value = option.value; fire(select); });
+      group.appendChild(button);
+      return button;
+    });
+    const sync = () => buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.value === select.value)));
+    select.addEventListener('change', sync);
+    select.classList.add('nas-native-hidden');
+    select.after(group);
+    sync();
+  }
+  function init() {
+    document.querySelectorAll('.nas-front-form').forEach(form => {
+      if (form.dataset.enhanced) return;
+      form.dataset.enhanced = 'true';
+      form.querySelectorAll('input[type="color"]').forEach(colours);
+      form.querySelectorAll('[name$="_BRIGHTNESS"]').forEach(slider);
+      SEGMENTED.forEach(key => { const select = form.querySelector(`select[name="${key}"]`); if (select) segmented(select); });
+    });
+    // A bay card selects its bay in the preview.
+    document.querySelectorAll('.nas-bay[data-bay]').forEach(card => {
+      if (card.dataset.selectable) return;
+      card.dataset.selectable = 'true';
+      card.addEventListener('click', event => { if (!event.target.closest('button')) window.ugreenPreview?.selectBay?.(Number(card.dataset.bay)); });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+(() => {
+  // Structured current state on the Power, LAN, Drives and Advanced tabs,
+  // updated from each status.php response.
+  if (typeof window === 'undefined' || window.ugreenStateViews) return;
+  const BAYS = { active: ['Active', 'ok'], standby: ['Standby', 'muted'], failed: ['Warning', 'bad'], off: ['Off', 'muted'], empty: ['Empty', 'muted'],
+    disabled: ['Disabled', 'muted'], identify: ['Identifying', 'warn'], starting: ['Starting', 'muted'] };
+  const METHODS = { https: 'HTTPS', gateway: 'Gateway ping', none: 'Always online when linked' };
+  let last = null, pendingCheck = null;
+  const saved = () => {
+    try { return JSON.parse(document.querySelector('.nas-front-figure[data-saved]')?.dataset.saved || '{}'); } catch (error) { return {}; }
+  };
+  const setText = (selector, text, tone) => document.querySelectorAll(selector).forEach(element => {
+    element.textContent = text;
+    element.classList.remove('ok', 'warn', 'bad', 'muted');
+    if (tone) element.classList.add(tone);
+  });
+  const ago = seconds => seconds < 60 ? `${seconds} s ago` : seconds < 3600 ? `${Math.floor(seconds / 60)} min ago` : `${Math.floor(seconds / 3600)} h ago`;
+  const speed = mbps => mbps >= 1000 ? `${(mbps / 1000).toLocaleString('en', { maximumFractionDigits: 1 })} Gb/s` : `${mbps} Mb/s`;
+  const minutes = time => { const [hours, mins] = String(time || '').split(':').map(Number); return (hours || 0) * 60 + (mins || 0); };
+
+  function night(data) {
+    const box = document.querySelector('[data-night-summary]');
+    if (!box) return;
+    const field = key => document.querySelector(`[name="${key}"]`)?.value || '';
+    const enabled = field('NIGHT_MODE') === '1';
+    box.hidden = false;
+    box.classList.toggle('is-disabled', !enabled);
+    const text = box.querySelector('[data-night-text]');
+    if (!enabled) { text.textContent = 'Night mode is disabled.'; return; }
+    // The monitor follows the Unraid time zone, so the server clock decides.
+    const now = data?.time ? Math.floor(((data.time + (data.utc_offset || 0)) / 60) % 1440) : new Date().getHours() * 60 + new Date().getMinutes();
+    const start = minutes(field('NIGHT_START')), end = minutes(field('NIGHT_END'));
+    const active = start < end ? now >= start && now < end : now >= start || now < end;
+    text.textContent = active ? `Active now, until ${field('NIGHT_END')} (Unraid time).` : `Inactive, starts at ${field('NIGHT_START')} (Unraid time).`;
+    const [first, second] = box.querySelectorAll('.nas-night-segment');
+    const percent = value => `${(value / 14.4).toFixed(2)}%`;
+    if (start < end) {
+      Object.assign(first.style, { left: percent(start), width: percent(end - start) });
+      Object.assign(second.style, { left: '0', width: '0' });
+    } else {
+      Object.assign(first.style, { left: percent(start), width: percent(1440 - start) });
+      Object.assign(second.style, { left: '0', width: percent(end) });
+    }
+    box.querySelector('.nas-night-now').style.left = percent(now);
+  }
+
+  function update(data) {
+    if (data) last = data;
+    data = last;
+    night(data);
+    const state = data?.state;
+    if (!state) return;
+    const values = saved();
+    if (state.running) setText('[data-live="monitor"]', `Running, controller ${state.controller || 'unknown'}`, 'ok');
+    else document.querySelectorAll('[data-live="monitor"]').forEach(element => { element.classList.remove('ok'); element.classList.add('bad'); });
+    setText('[data-state="night"]', values.NIGHT_MODE !== '1' ? 'Disabled' : state.night ? 'Active' : 'Inactive', state.night ? 'warn' : '');
+    const network = state.network;
+    if (network) {
+      setText('[data-state="link"]', network.carrier ? `Up${network.speed ? `, ${speed(network.speed)}` : ''}` : 'No link', network.carrier ? 'ok' : 'bad');
+      setText('[data-state="interface"]', network.interface || 'None');
+      const internet = { online: ['Available', 'ok'], offline: ['Unavailable', 'bad'], down: ['Unavailable (no link)', 'bad'], off: ['LED off (brightness 0)', 'muted'] }[network.mode] || ['Starting', 'muted'];
+      setText('[data-live="lan"]', internet[0], internet[1]);
+      const method = values.CONNECTIVITY_METHOD;
+      setText('[data-state="checked"]', method === 'none' ? 'Not checked (always online when linked)' :
+        network.checked ? `${ago(Math.max(0, data.time - network.checked))}, ${METHODS[method] || method}` : 'Not yet');
+      document.querySelectorAll('[data-state="problem"]').forEach(element => { element.textContent = network.problem || ''; element.hidden = !network.problem; });
+      if (pendingCheck && network.checked && network.checked > pendingCheck.before) {
+        pendingCheck.done(`Checked: Internet ${network.mode === 'online' ? 'available' : 'unavailable'}.`);
+      }
+    } else {
+      ['link', 'interface', 'checked'].forEach(key => setText(`[data-state="${key}"]`, '—'));
+    }
+    document.querySelectorAll('.nas-bay[data-bay]').forEach(card => {
+      const bay = state.bays?.[card.dataset.bay];
+      const [label, tone] = !state.running ? [state.missing_driver ? 'No driver' : 'Stopped', 'muted'] : BAYS[bay?.mode] || [bay?.mode || 'Starting', 'muted'];
+      setText(`.nas-bay[data-bay="${card.dataset.bay}"] [data-bay-pill]`, label, tone);
+      if (bay) setText(`.nas-bay[data-bay="${card.dataset.bay}"] [data-bay-role]`, bay.role || (bay.device ? 'Not in the array' : bay.mode === 'disabled' ? 'Bay disabled' : 'No drive'));
+    });
+  }
+  window.ugreenStateViews = update;
+  document.addEventListener?.('change', event => { if (event.target.name?.startsWith('NIGHT_')) update(); });
+
+  function checkNow() {
+    document.querySelectorAll('.nas-check-now').forEach(button => {
+      if (button.dataset.initialized) return;
+      button.dataset.initialized = 'true';
+      const actions = button.closest('.nas-state-actions');
+      const result = actions.querySelector('.nas-check-result');
+      actions.hidden = false;
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        result.textContent = 'Checking…';
+        let timer;
+        const done = message => {
+          clearTimeout(timer);
+          pendingCheck = null;
+          button.disabled = false;
+          result.textContent = message;
+        };
+        try {
+          const body = new FormData();
+          body.append('csrf_token', button.dataset.csrf || '');
+          const response = await fetch('/plugins/UGREEN-DXP4800Pro-LEDs/check.php', { method: 'POST', body, credentials: 'same-origin' });
+          const reply = response.ok ? await response.json() : null;
+          if (!reply?.ok) { done('Check not started: the LED monitor is not running.'); return; }
+          pendingCheck = { before: last?.state?.network?.checked || 0, done };
+          timer = setTimeout(() => done('No result yet; the LED shows the next check.'), 20000);
+          window.ugreenRefreshLive?.();
+        } catch (error) {
+          done('Check not started: LED Settings could not reach the server.');
+        }
+      });
+    });
+  }
+  function init() {
+    checkNow();
+    update();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
 (() => {
   // One request refreshes the live labels on all tabs and the front-panel preview.
@@ -92,7 +326,7 @@
   async function refresh() {
     const fields = document.querySelectorAll('[data-live]');
     const preview = window.ugreenPreview;
-    if (document.hidden || (!fields.length && !preview)) return;
+    if (document.hidden || (!fields.length && !preview && !window.ugreenStateViews)) return;
     try {
       const response = await fetch('/plugins/UGREEN-DXP4800Pro-LEDs/status.php', { cache: 'no-store', credentials: 'same-origin' });
       if (!response.ok) return;
@@ -103,6 +337,7 @@
         if (typeof label === 'string') field.textContent = label;
       });
       if (preview && data?.state && typeof data.state === 'object') preview.setLive(data.state);
+      if (data?.state && typeof data.state === 'object') window.ugreenStateViews?.(data);
     } catch (error) {
       // Keep the last known state when the server is briefly unavailable.
     }
@@ -357,6 +592,7 @@
       render,
       setTab(tab) { if (!GROUPS[tab]) return; if (tab !== view.tab) { view.tab = tab; view.scenario = SCENARIOS[tab][0][0]; } render(); },
       setLive(state) { view.live = state; render(); },
+      selectBay(bay) { if (bay >= 1 && bay <= 4) { view.bay = bay; render(); } },
       selectTab: null,
     };
     document.addEventListener('input', event => { if (event.target.closest?.('.nas-front-settings')) render(); });

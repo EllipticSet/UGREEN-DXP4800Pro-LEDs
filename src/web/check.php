@@ -1,0 +1,16 @@
+<?php
+// SPDX-License-Identifier: MIT
+// Check now in LED Settings: ask the monitor for an immediate connectivity check.
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    http_response_code(405);
+    exit;
+}
+// Unraid local_prepend.php validates the POST token; fail closed without that guard.
+if (!function_exists('csrf_terminate')) {
+    http_response_code(403);
+    exit;
+}
+exec('/usr/local/sbin/ugreen-pro-leds check-network 2>&1', $output, $status);
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+echo json_encode(['ok' => $status === 0]);

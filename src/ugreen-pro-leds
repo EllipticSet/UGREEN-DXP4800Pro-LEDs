@@ -12,6 +12,8 @@ ready_file=/run/ugreen-pro-leds.ready
 log_file=${UGREEN_PRO_LOG_FILE:-/var/log/ugreen-pro-leds.log}
 status_dir=${UGREEN_PRO_STATUS_DIR:-/run/ugreen-pro-leds.status}
 identify_file=${UGREEN_PRO_IDENTIFY_FILE:-/run/ugreen-pro-leds.identify}
+# Created by "check-network" (LED Settings Check now): run the connectivity check at the next cycle.
+check_file=${UGREEN_PRO_CHECK_FILE:-/run/ugreen-pro-leds.check}
 notify_command=/usr/local/emhttp/webGui/scripts/notify
 leds_root=/sys/class/leds
 unraid_disks_file=${UGREEN_PRO_DISKS_INI:-/var/local/emhttp/disks.ini}
@@ -259,6 +261,10 @@ configure_network() {
     problem='No default route found; the LAN LED shows Internet unavailable.'
   elif [[ ! -e /sys/class/net/$iface ]]; then
     problem="Network interface $iface not found; the LAN LED shows Internet unavailable."
+  fi
+  if [[ -e $check_file ]]; then
+    rm -f -- "$check_file"
+    next_connectivity_check=0
   fi
   if [[ $problem != "${network_problem:-}" ]]; then
     [[ -z $problem ]] || log "WARNING: $problem"
@@ -660,7 +666,7 @@ cleanup() {
       printf '0\n' > "$leds_root/disk$bay/brightness" || true
     done
   fi
-  rm -f "$pid_file" "$ready_file" "$identify_file"
+  rm -f "$pid_file" "$ready_file" "$identify_file" "$check_file"
   rm -rf -- "$status_dir"
   [[ -z ${state_dir:-} ]] || rm -rf -- "$state_dir"
 }
@@ -672,7 +678,7 @@ run() {
   printf '%s\n' "$$" > "$pid_file"
   trap cleanup EXIT
   trap 'exit 0' TERM INT
-  rm -rf -- "$status_dir" "$identify_file"
+  rm -rf -- "$status_dir" "$identify_file" "$check_file"
   mkdir -p "$status_dir"
   setup_hardware
   hardware_ready=1
@@ -799,6 +805,11 @@ case ${1:-} in
     mv -f "$identify_file.tmp" "$identify_file"
     echo "Bay $bay LED flashes for $seconds seconds."
     ;;
+  check-network)
+    running_pid >/dev/null && [[ -f $ready_file ]] || fail 'LED monitor is not running.'
+    : > "$check_file"
+    echo 'Connectivity check requested.'
+    ;;
   detect)
     printf 'Model: '; cat /sys/class/dmi/id/product_name
     printf 'Kernel: '; uname -r
@@ -841,5 +852,5 @@ case ${1:-} in
     printf '\n== Log (last 200 lines)\n'
     tail -n 200 "$log_file" 2>/dev/null || printf 'No log file\n'
     ;;
-  *) echo "Usage: $0 {start|stop|shutdown|status|detect|identify|diagnostics|run}" >&2; exit 2 ;;
+  *) echo "Usage: $0 {start|stop|shutdown|status|detect|identify|check-network|diagnostics|run}" >&2; exit 2 ;;
 esac

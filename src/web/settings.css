@@ -127,12 +127,6 @@
 .nas-front-settings .nas-live-section > strong { display: block; font-size: 1.05em; }
 .nas-front-settings .nas-live-section p { margin: 8px auto 0; max-width: 640px; text-align: center; }
 .nas-front-settings .nas-identify p { margin-top: 14px; opacity: .65; }
-.nas-front-settings .nas-bays { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 640px; margin: 14px auto 0; }
-.nas-front-settings .nas-bay { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-.nas-front-settings .nas-bay-name { font-weight: 600; }
-.nas-front-settings .nas-bay-state { opacity: .8; overflow-wrap: anywhere; }
-.nas-front-settings .nas-bay button { margin: 4px 0 0; }
-@media (max-width: 550px) { .nas-front-settings .nas-bays { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .nas-front-settings .nas-front-form > h2.nas-settings-category:first-of-type { margin-top: 8px; }
 .nas-front-settings .nas-troubleshooting { margin-top: 34px; }
 /* One form, so both native buttons share the same baseline and margins. */
@@ -193,3 +187,65 @@
   .nas-front-settings .nas-front-figure[data-saved] { position: static; }
   .nas-front-settings .nas-front-layout-advanced.has-shared-figure { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Current state (Power, LAN) and bay cards (Drives). */
+.nas-front-settings .nas-state { text-align: left; }
+.nas-front-settings .nas-live-section > h2.nas-settings-category { margin-top: 0; }
+.nas-front-settings .nas-front-controls > .nas-live-section:first-child,
+.nas-front-settings .nas-front-controls > .nas-feedback + .nas-live-section { margin-top: 0; padding-top: 0; border-top: 0; }
+.nas-front-settings .nas-front-controls > .nas-live-section + .nas-front-form { margin-top: 10px; }
+.nas-front-settings .nas-state-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 20px; }
+.nas-front-settings .nas-state-key { display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; opacity: .65; }
+.nas-front-settings .nas-state-value { display: block; margin-top: 3px; font-weight: 600; overflow-wrap: anywhere; }
+.nas-front-settings .ok { color: #679f35; }
+.nas-front-settings .warn { color: #ff8c28; }
+.nas-front-settings .bad { color: #e8543f; }
+.nas-front-settings .muted { opacity: .7; }
+.nas-front-settings .nas-state-problem { margin: 12px 0 0; color: #e8543f; text-align: left; }
+.nas-front-settings .nas-state-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+.nas-front-settings .nas-state-actions button { margin: 0; }
+.nas-front-settings .nas-check-result { opacity: .8; }
+.nas-front-settings .nas-identify { text-align: left; }
+.nas-front-settings .nas-identify p { margin-top: 12px; opacity: .65; text-align: left; }
+.nas-front-settings .nas-bays { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.nas-front-settings .nas-bay { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px; border: 1px solid #8885; border-radius: 6px; cursor: pointer; }
+.nas-front-settings .nas-bay.is-selected { border-color: #ff8c28; box-shadow: 0 0 0 1px #ff8c28; }
+.nas-front-settings .nas-bay-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nas-front-settings .nas-bay-name { font-weight: 700; }
+.nas-front-settings .nas-bay.is-selected .nas-bay-name { color: inherit; }
+.nas-front-settings .nas-pill { font-size: 12px; font-weight: 600; }
+.nas-front-settings .nas-bay-role { font-weight: 600; }
+.nas-front-settings .nas-bay-state { font-size: 12.5px; opacity: .7; overflow-wrap: anywhere; }
+.nas-front-settings .nas-bay button { align-self: flex-start; margin: 4px 0 0; }
+
+/* Enhanced controls; the native field stays in the form, hidden when replaced. */
+.nas-front-settings .nas-native-hidden { display: none !important; }
+.nas-front-settings .nas-hex { margin-left: 10px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; opacity: .7; vertical-align: middle; }
+.nas-front-settings .nas-swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.nas-front-settings button.nas-swatch[type=button],
+.nas-front-settings button.nas-swatch[type=button]:hover,
+.nas-front-settings button.nas-swatch[type=button]:focus { all: unset; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; background: var(--swatch); border: 1px solid #8889; cursor: pointer; }
+.nas-front-settings button.nas-swatch[type=button][aria-pressed="true"] { box-shadow: 0 0 0 2px #ff8c28; }
+.nas-front-settings button.nas-swatch[type=button]:focus-visible { outline: 2px solid #ff8c28; outline-offset: 2px; }
+.nas-front-settings .nas-range-wrap { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 400px; }
+.nas-front-settings .nas-range { flex: 1; min-width: 0; margin: 0; accent-color: #ff8c28; }
+.nas-front-settings .nas-range-value { min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.nas-front-settings .field input.nas-range-number { width: 5.5em; flex: none; }
+.nas-front-settings .nas-segmented { display: inline-flex; flex-wrap: wrap; border: 1px solid #8886; border-radius: 4px; overflow: hidden; }
+.nas-front-settings .nas-segmented button,
+.nas-front-settings .nas-segmented button:hover,
+.nas-front-settings .nas-segmented button:focus { all: unset; box-sizing: border-box; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.nas-front-settings .nas-segmented button + button { border-left: 1px solid #8886; }
+.nas-front-settings .nas-segmented button[aria-pressed="true"] { background: #ff8c28; color: #1c1b1b; font-weight: 600; }
+.nas-front-settings .nas-segmented button:focus-visible { outline: 2px solid #ff8c28; outline-offset: -2px; }
+
+/* Night mode summary with a 24-hour line in Unraid time. */
+.nas-front-settings .nas-night-summary { max-width: 660px; margin: 4px auto 16px; }
+.nas-front-settings .nas-night-summary p { margin: 0 0 8px; font-weight: 600; }
+.nas-front-settings .nas-night-summary.is-disabled p { font-weight: normal; opacity: .7; }
+.nas-front-settings .nas-night-summary.is-disabled .nas-night-timeline,
+.nas-front-settings .nas-night-summary.is-disabled .nas-night-ticks { display: none; }
+.nas-front-settings .nas-night-timeline { position: relative; height: 12px; border-radius: 6px; background: #8883; overflow: hidden; }
+.nas-front-settings .nas-night-segment { position: absolute; top: 0; bottom: 0; background: #5b6fae; }
+.nas-front-settings .nas-night-now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #ff8c28; }
+.nas-front-settings .nas-night-ticks { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; opacity: .65; font-variant-numeric: tabular-nums; }

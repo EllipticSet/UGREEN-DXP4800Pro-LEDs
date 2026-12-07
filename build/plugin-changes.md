@@ -4,6 +4,11 @@
 - Add a Live state view to the preview: the LEDs follow the monitor state reported every 2 seconds, including standby breathing, warnings, Identify, night brightness and a stopped monitor. Drive bays show their Unraid role (Parity, Disk 1, pool device). Drive serial numbers are not shown.
 - Replace the PREVIEW (5s) buttons with preview scenarios: Running, Shutdown, Internet available, Traffic, Internet unavailable, Activity, Standby, SMART failure, Identify, Night and Day. Animations use the monitor timings and pause when the system requests reduced motion.
 - Show the preview brightness in proportion to the configured level.
+- Redesign the tabs: colour swatches with a colour picker, brightness sliders, and buttons for options with two or three choices. Settings are grouped into sections on every tab.
+- Show the current state in every tab: LED monitor, night mode and LED driver on Power LED; link speed, interface, Internet availability and last check on LAN LED.
+- Add Check now to the LAN LED tab to run a connectivity check immediately.
+- Show one card per drive bay in the Drives LEDs tab with the Unraid role, state, ATA port, drive and Identify button.
+- Show a night mode summary with the next start or end and a 24-hour timeline. HTTPS endpoints and the check interval are shown only for the connectivity methods that use them.
 
 ###1.7.0
 - Show the SMART failure colour for a drive that Unraid disables or reports as wrong (red status indicator).

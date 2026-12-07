@@ -40,7 +40,11 @@ check(is_array(json_decode(html_entity_decode($liveState[1] ?? '', ENT_QUOTES), 
 check(substr_count($html, 'class="nas-bay" data-bay=') === 4, 'Bay rows must be addressable from the preview.');
 check(substr_count($html, '<form ') === 6, 'Native tab rendering failed.');
 check(substr_count($html, 'class="nas-live-section nas-identify"') === 1 && substr_count($html, 'name="ugreen_pro_bay"') === 4, 'Drives tab must offer four identify buttons.');
-check(substr_count($html, 'class="nas-live-section"') === 2 && substr_count($html, 'data-live="monitor"') === 1 && substr_count($html, 'data-live="lan"') === 1, 'Power and LAN tabs must show their current state.');
+check(substr_count($html, 'class="nas-live-section nas-state"') === 2 && substr_count($html, 'data-live="monitor"') === 1 && substr_count($html, 'data-live="lan"') === 1, 'Power and LAN tabs must show their current state.');
+check(substr_count($html, 'class="nas-check-now"') === 1 && str_contains($html, 'data-csrf="preview-token"'), 'LAN LED must offer Check now with the page token.');
+check(substr_count($html, 'data-show-when="CONNECTIVITY_METHOD=https"') === 2 && substr_count($html, 'data-show-when="CONNECTIVITY_METHOD=https,gateway"') === 1, 'Connectivity fields must declare when they apply.');
+check(substr_count($html, 'data-night-summary') === 1, 'Advanced Settings must show the night summary.');
+check(substr_count($html, 'data-bay-pill') === 4 && substr_count($html, 'data-bay-role') === 4, 'Bay cards must show state and role.');
 check(substr_count($html, 'data-live="bay') === 4, 'Drives tab must show the state of four bays.');
 check(!str_contains(explode('<div class="nas-front-settings" data-led-tab="advanced">', $html)[1], 'data-live='), 'Advanced Settings must not show live state.');
 check(substr_count($html, 'data-color-key=') === 18, 'Each front panel must preview all six LEDs.');
@@ -65,9 +69,10 @@ check(substr_count($html, 'class="nas-help-toggle"') === count(ugreen_pro_defaul
 check(!str_contains($html, '<label for='), 'Setting labels must not activate colour inputs.');
 check(!str_contains($html, '<span>UGREEN DXP4800 Pro</span>'), 'Old image caption remains.');
 
-check(substr_count($html, 'class="nas-settings-category"') === 5, 'Advanced settings categories are missing.');
 $advancedHtml = explode('<div class="nas-front-settings" data-led-tab="advanced">', $html)[1];
-$order = array_map(fn($text) => strpos($advancedHtml, $text), ['>Brightness</h2>', 'name="NIGHT_MODE"', '>Connectivity</h2>',
+check(substr_count($advancedHtml, 'class="nas-settings-category"') === 6, 'Advanced settings categories are missing.');
+check(substr_count($html, '>Colours</h2>') === 2 && substr_count($html, '>Interface</h2>') === 1 && substr_count($html, '>Behaviour</h2>') === 1, 'LAN and Drives sections are missing.');
+$order = array_map(fn($text) => strpos($advancedHtml, $text), ['>Brightness</h2>', '>Night mode</h2>', 'name="NIGHT_MODE"', 'data-night-summary', '>Connectivity</h2>',
     '>Optional drive-bay mapping (advanced users)</h2>', 'name="DISK_ATA_PORTS"', '>Monitoring</h2>', 'name="DISK_STATUS_INTERVAL"',
     '>Troubleshooting</h2>', 'value="restart">Restart monitor</button>', 'formaction="/plugins/UGREEN-DXP4800Pro-LEDs/diagnostics.php">Download diagnostics</button>']);
 check(!in_array(false, $order, true) && $order === array_values(array_unique($order)) && $order == array_values(array_sort_copy($order)), 'Advanced Settings sections are out of order.');
