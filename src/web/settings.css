@@ -141,10 +141,10 @@
 .nas-front-settings .nas-troubleshooting p { margin: 14px auto 0; max-width: 640px; text-align: center; line-height: 1.5; opacity: .65; }
 
 /* Shared preview (added by settings.js). One figure follows the active tab. */
-.nas-front-settings .nas-front-figure[data-saved] { position: sticky; top: 16px; z-index: 3; }
+.nas-front-settings .nas-front-figure[data-saved] { position: sticky; top: var(--nas-sticky-top, 16px); z-index: 3; }
 .nas-front-settings .nas-front-layout-advanced.has-shared-figure { grid-template-columns: minmax(200px, 280px) minmax(0, 800px); }
 .nas-front-settings .nas-preview-mode { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 12px; border: 1px solid #8886; border-radius: 4px; overflow: hidden; }
-.nas-front-settings .nas-preview-mode button { all: unset; box-sizing: border-box; padding: 6px 8px; text-align: center; cursor: pointer; font-size: .92em; opacity: .75; }
+.nas-front-settings .nas-preview-mode button, .nas-front-settings .nas-preview-mode button:hover, .nas-front-settings .nas-preview-mode button:focus { all: unset; box-sizing: border-box; padding: 6px 8px; text-align: center; cursor: pointer; font-size: .92em; opacity: .75; }
 .nas-front-settings .nas-preview-mode button[aria-pressed="true"] { background: #ff8c28; color: #1c1b1b; font-weight: 600; opacity: 1; }
 .nas-front-settings .nas-preview-mode button:focus-visible { outline: 2px solid #ff8c28; outline-offset: -2px; }
 .nas-front-settings .nas-hot { all: unset; position: absolute; z-index: 3; box-sizing: border-box; border-radius: 6px; cursor: pointer; }
@@ -155,8 +155,14 @@
 .nas-front-settings .nas-hot-bay.is-selected { box-shadow: inset 0 0 0 2px #ff8c28; }
 .nas-front-settings .nas-bay-badge { position: absolute; z-index: 2; top: 61%; transform: translateX(-50%); padding: 2px 7px; border-radius: 10px; background: #1c1b1bcc; color: #f2f2f2; font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .nas-front-settings .nas-preview-scenarios { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 14px; }
-.nas-front-settings .nas-chip { margin: 0; padding: 3px 11px; border-radius: 14px; font-size: .92em; text-transform: none; }
-.nas-front-settings .nas-chip[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #ff8c28; font-weight: 600; }
+/* Scenario chips: plain pills instead of Unraid's native button style. */
+.nas-front-settings button.nas-chip[type=button],
+.nas-front-settings button.nas-chip[type=button]:hover,
+.nas-front-settings button.nas-chip[type=button]:focus,
+.nas-front-settings button.nas-chip[type=button]:active { all: unset; box-sizing: border-box; padding: 3px 12px; border: 1px solid #8887; border-radius: 14px; background: transparent; color: inherit; font-size: 13px; line-height: 1.5; letter-spacing: normal; text-transform: none; cursor: pointer; }
+.nas-front-settings button.nas-chip[type=button]:hover { border-color: #ff8c28; }
+.nas-front-settings button.nas-chip[type=button]:focus-visible { outline: 2px solid #ff8c28; outline-offset: 2px; }
+.nas-front-settings button.nas-chip[type=button][aria-pressed="true"] { border-color: #ff8c28; background: #ff8c2829; font-weight: 600; }
 .nas-front-settings .nas-preview-hint { opacity: .65; font-size: .92em; text-align: center; }
 .nas-front-settings .nas-preview-caption { margin: 12px 0 0; text-align: center; line-height: 1.5; min-height: 3em; }
 .nas-front-settings .nas-preview-caption strong { display: block; }

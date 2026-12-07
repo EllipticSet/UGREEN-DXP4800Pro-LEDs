@@ -398,6 +398,22 @@
       panels.forEach(item => item.querySelector('.nas-front-layout')?.classList.toggle('has-shared-figure', item === panel));
       preview.setTab(panel.dataset.ledTab);
     }
+    // Keep the sticky figure below Unraid's fixed or sticky top bars.
+    const bars = [...document.body.querySelectorAll('*')].filter(element => !figure.contains(element) &&
+      ['fixed', 'sticky'].includes(getComputedStyle(element).position) && element.getBoundingClientRect().width > window.innerWidth / 2);
+    let queued = false;
+    function stickyTop() {
+      queued = false;
+      const bottom = bars.reduce((max, bar) => {
+        const rect = bar.getBoundingClientRect();
+        return rect.top <= 1 && rect.bottom > 0 && rect.bottom < window.innerHeight / 3 ? Math.max(max, rect.bottom) : max;
+      }, 0);
+      figure.style.setProperty('--nas-sticky-top', `${Math.round(bottom) + 16}px`);
+    }
+    const queueStickyTop = () => { if (!queued) { queued = true; requestAnimationFrame(stickyTop); } };
+    window.addEventListener('scroll', queueStickyTop, { passive: true });
+    window.addEventListener('resize', queueStickyTop);
+    stickyTop();
     const observer = new MutationObserver(follow);
     panels.forEach(panel => observer.observe(tabPanel(panel), { attributes: true, attributeFilter: ['style', 'hidden'] }));
     follow();
