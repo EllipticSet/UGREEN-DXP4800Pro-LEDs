@@ -9,7 +9,7 @@
 - Add Check now to the LAN LED tab to run a connectivity check immediately.
 - Show one card per drive bay in the Drives LEDs tab with the Unraid role, state, ATA port, drive and Identify button.
 - Show a night mode summary with the next start or end and a 24-hour timeline. HTTPS endpoints and the check interval are shown only for the connectivity methods that use them.
-- Save the changes of all tabs with one Apply. Tabs with unsaved changes are marked, an Apply bar offers Apply and Discard, and leaving the page with unsaved changes asks for confirmation.
+- Save the changes of all tabs with one Apply. Tabs with unsaved changes are marked, an Apply bar offers Apply and Discard and then shows the result, and leaving the page with unsaved changes asks for confirmation.
 
 ###1.7.0
 - Show the SMART failure colour for a drive that Unraid disables or reports as wrong (red status indicator).

@@ -89,7 +89,7 @@ $tabDescriptions = [
     <?php endif; ?>
     <div class="nas-front-controls">
       <?php if ($ugreenNotice !== '' && $submittedTab === $ugreenTab): ?>
-        <div class="nas-feedback <?= ugreen_pro_escape($ugreenNoticeClass) ?>" role="<?= $ugreenNoticeClass === 'error' ? 'alert' : 'status' ?>">
+        <div class="nas-feedback <?= ugreen_pro_escape($ugreenNoticeClass) ?>" data-action="<?= ugreen_pro_escape(is_string($_POST['ugreen_pro_action'] ?? null) ? $_POST['ugreen_pro_action'] : '') ?>" role="<?= $ugreenNoticeClass === 'error' ? 'alert' : 'status' ?>">
           <i class="fa <?= $ugreenNoticeClass === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle' ?>" aria-hidden="true"></i>
           <span><?= ugreen_pro_escape($ugreenNotice) ?></span>
           <button type="button" class="nas-feedback-close" aria-label="Dismiss message">&times;</button>

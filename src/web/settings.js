@@ -210,7 +210,7 @@
   const META = ['csrf_token', 'ugreen_pro_group', 'ugreen_pro_groups', 'ugreen_pro_action'];
   const fieldsOf = form => [...form.elements].filter(field => field.name && !META.includes(field.name) && !field.disabled);
   const fire = field => ['input', 'change'].forEach(type => field.dispatchEvent(new Event(type, { bubbles: true })));
-  let forms = [], saved = new Map(), bar = null, submitting = false;
+  let forms = [], saved = new Map(), bar = null, submitting = false, resultTimer = null;
 
   function dirtyForms() {
     return forms.filter(form => fieldsOf(form).some(field => saved.get(form).get(field.name) !== field.value));
@@ -230,10 +230,36 @@
       tab?.classList.toggle('nas-tab-error', !!form.querySelector('.field-error'));
     });
     if (!bar) return;
+    if (bar.classList.contains('is-result')) {
+      if (!dirty.length) return;
+      endResult();
+    }
     bar.hidden = !dirty.length;
     bar.querySelector('.nas-apply-text').textContent = dirty.length ?
       `Unsaved changes in ${dirty.map(form => form.dataset.group).join(', ')}.` : '';
     document.body.classList.toggle('nas-apply-open', !!dirty.length);
+  }
+  // The outcome of Apply or Restore tab defaults appears in the bar; successes
+  // close after a few seconds, errors stay until closed or the next edit.
+  function showResult(notice) {
+    const success = notice.classList.contains('success');
+    bar.classList.add('is-result', success ? 'is-success' : 'is-error');
+    bar.setAttribute('role', success ? 'status' : 'alert');
+    bar.querySelector('.nas-apply-text').textContent = notice.querySelector('span')?.textContent || '';
+    bar.hidden = false;
+    document.body.classList.add('nas-apply-open');
+    if (success) {
+      notice.hidden = true;
+      resultTimer = setTimeout(() => { endResult(); update(); }, 5000);
+    }
+    placeBar();
+  }
+  function endResult() {
+    clearTimeout(resultTimer);
+    bar.classList.remove('is-result', 'is-success', 'is-error');
+    bar.setAttribute('role', 'region');
+    bar.hidden = true;
+    document.body.classList.remove('nas-apply-open');
   }
   function discard() {
     forms.forEach(form => fieldsOf(form).forEach(field => {
@@ -284,12 +310,13 @@
     bar.hidden = true;
     bar.setAttribute('role', 'region');
     bar.setAttribute('aria-label', 'Unsaved LED settings');
-    bar.innerHTML = '<span class="nas-apply-text" aria-live="polite"></span><button type="button" class="nas-apply-save">Apply</button><button type="button" class="nas-apply-discard">Discard</button>';
+    bar.innerHTML = '<span class="nas-apply-text" aria-live="polite"></span><button type="button" class="nas-apply-save">Apply</button><button type="button" class="nas-apply-discard">Discard</button><button type="button" class="nas-apply-close" aria-label="Dismiss message">&times;</button>';
     bar.querySelector('.nas-apply-save').addEventListener('click', () => {
       const form = visibleForm();
       form.requestSubmit(form.querySelector('button[value="save"]'));
     });
     bar.querySelector('.nas-apply-discard').addEventListener('click', discard);
+    bar.querySelector('.nas-apply-close').addEventListener('click', () => { endResult(); update(); });
     document.body.appendChild(bar);
     ['input', 'change'].forEach(type => document.addEventListener(type, event => {
       if (forms.includes(event.target.form)) { update(); placeBar(); }
@@ -302,6 +329,8 @@
     });
     window.addEventListener('resize', placeBar);
     update();
+    const notice = document.querySelector('.nas-feedback[data-action="save"], .nas-feedback[data-action="reset"]');
+    if (notice) showResult(notice);
   }
   window.UgreenApply = { dirtyForms: () => dirtyForms(), discard: () => discard(), update: () => update() };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

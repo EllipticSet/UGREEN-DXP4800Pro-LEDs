@@ -265,6 +265,15 @@
 .nas-apply-bar button.nas-apply-save { background: #ff8c28; color: #1c1b1b; }
 .nas-apply-bar button.nas-apply-discard { border: 1px solid #8888; color: inherit; }
 .nas-apply-bar button:focus-visible { outline: 2px solid #ff8c28; outline-offset: 2px; }
+.nas-apply-bar .nas-apply-close { display: none; }
+.nas-apply-bar.is-result .nas-apply-save,
+.nas-apply-bar.is-result .nas-apply-discard { display: none; }
+.nas-apply-bar.is-result .nas-apply-close { display: inline-block; padding: 2px 8px; font-size: 18px; line-height: 1; font-weight: 400; }
+.nas-apply-bar.is-result .nas-apply-text::before { display: inline-block; margin-right: 8px; font-weight: 700; }
+.nas-apply-bar.is-success { border-color: #3fb950; }
+.nas-apply-bar.is-success .nas-apply-text::before { content: "\2713"; color: #3fb950; }
+.nas-apply-bar.is-error { border-color: #e5484d; }
+.nas-apply-bar.is-error .nas-apply-text::before { content: "!"; color: #e5484d; }
 body.nas-apply-open { padding-bottom: 72px; }
 [role="tab"].nas-tab-dirty::after,
 [role="tab"].nas-tab-error::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #ff8c28; vertical-align: middle; }

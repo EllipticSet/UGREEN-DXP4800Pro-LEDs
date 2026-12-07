@@ -234,7 +234,8 @@ function ugreen_pro_settings_state(): array
         $candidate = $ugreenValues;
         foreach ($saveGroups as $saveGroup) $candidate = ugreen_pro_tab_candidate($candidate, $_POST, $saveGroup, $action === 'reset');
         [$ugreenValues, $ugreenErrors] = ugreen_pro_validate($candidate);
-        $savedText = count($saveGroups) > 1 ? 'Settings saved for ' . implode(', ', $saveGroups) : 'Settings saved';
+        $savedText = count($saveGroups) > 1 ?
+            'Settings saved for ' . implode(', ', array_slice($saveGroups, 0, -1)) . ' and ' . end($saveGroups) : 'Settings saved';
         if (!$ugreenErrors) {
             $previous = is_file($ugreenSettingsPath) ? file_get_contents($ugreenSettingsPath) : null;
             if ($previous === false) {
@@ -250,7 +251,7 @@ function ugreen_pro_settings_state(): array
                 $ugreenNoticeClass = 'success';
             } elseif (ugreen_pro_restart_monitor()) {
                 $ugreenNotice = $action === 'reset' ? 'Defaults restored for this tab and LED monitor restarted.' :
-                    "$savedText and LED monitor restarted.";
+                    (count($saveGroups) > 1 ? "$savedText. LED monitor restarted." : 'Settings saved and LED monitor restarted.');
                 $ugreenNoticeClass = 'success';
             } else {
                 $recovery = ugreen_pro_recover_settings(

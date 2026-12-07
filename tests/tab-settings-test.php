@@ -216,4 +216,5 @@ ob_start();
 foreach (array_keys(ugreen_pro_groups()) as $ugreenTab) require __DIR__ . '/../src/web/settings.php';
 $html = ob_get_clean();
 check(substr_count($html, 'name="ugreen_pro_groups" value=""') === 4 && substr_count($html, 'class="nas-front-form" data-group="') === 4, 'Each tab form must carry its group for the shared Apply.');
+check(str_contains(file_get_contents(__DIR__ . '/../src/web/settings.php'), 'data-action="<?='), 'Notices must name their action for the Apply bar.');
 echo "One Apply saves several tabs in page order and rejects unknown tabs.\n";
