@@ -29,5 +29,9 @@ vm.runInNewContext(fs.readFileSync('src/web/settings.js', 'utf8'), context);
   assert.match(source, /const strip = make\('div', 'nas-led-strip'\)/);
   assert.match(source, /twin\.className = marker\.className/);
   assert.match(fs.readFileSync('src/web/settings.css', 'utf8'), /@media \(max-width: 550px\) \{\n  \.nas-front-settings \.nas-front-figure\[data-saved\] \{ width: 100%; position: sticky;/);
+  // Hotspot sizes must outrank the hotspot reset, which outranks Unraid sidebar themes.
+  const css = fs.readFileSync('src/web/settings.css', 'utf8');
+  assert.match(css, /button\.nas-hot\[type=button\]\.nas-hot-bay[^{]*\{ top: 9\.5%; height: 65%; width: 17\.4%; \}/);
+  assert.match(css, /button\.nas-hot\[type=button\]\.nas-hot-led[^{]*\{ top: 85\.6%; height: 6%; \}/);
   console.log('Live state refreshes text labels on all tabs, ignores unexpected responses and pauses while hidden.');
 })();
