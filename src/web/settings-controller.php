@@ -223,18 +223,18 @@ function ugreen_pro_settings_state(): array
             }
             return $state = compact('ugreenValues', 'ugreenErrors', 'ugreenNotice', 'ugreenNoticeClass');
         }
-        $allowed = [];
-        if (is_string($submittedGroup)) {
-            foreach ($ugreenGroups[$submittedGroup] ?? [] as $field) $allowed[$field[0]] = true;
-        }
-        if (!$allowed || !in_array($action, ['save', 'reset'], true)) {
+        $saveGroups = in_array($action, ['save', 'reset'], true) ?
+            ugreen_pro_requested_groups($submittedGroup, $action === 'save' ? ($_POST['ugreen_pro_groups'] ?? '') : '') : [];
+        if (!$saveGroups) {
             http_response_code(400);
             $ugreenNotice = 'Please correct the highlighted settings.';
             $ugreenNoticeClass = 'error';
             return $state = compact('ugreenValues', 'ugreenErrors', 'ugreenNotice', 'ugreenNoticeClass');
         }
-        $candidate = ugreen_pro_tab_candidate($ugreenValues, $_POST, $submittedGroup, $action === 'reset');
+        $candidate = $ugreenValues;
+        foreach ($saveGroups as $saveGroup) $candidate = ugreen_pro_tab_candidate($candidate, $_POST, $saveGroup, $action === 'reset');
         [$ugreenValues, $ugreenErrors] = ugreen_pro_validate($candidate);
+        $savedText = count($saveGroups) > 1 ? 'Settings saved for ' . implode(', ', $saveGroups) : 'Settings saved';
         if (!$ugreenErrors) {
             $previous = is_file($ugreenSettingsPath) ? file_get_contents($ugreenSettingsPath) : null;
             if ($previous === false) {
@@ -245,12 +245,12 @@ function ugreen_pro_settings_state(): array
                 $ugreenNoticeClass = 'error';
             } elseif ($missingDriver !== '') {
                 // No monitor can run; keep the settings for the plugin update that adds the driver.
-                $ugreenNotice = ($action === 'reset' ? 'Defaults restored for this tab.' : 'Settings saved.') .
+                $ugreenNotice = ($action === 'reset' ? 'Defaults restored for this tab.' : "$savedText.") .
                     " They take effect after a plugin update provides the LED driver for kernel $missingDriver.";
                 $ugreenNoticeClass = 'success';
             } elseif (ugreen_pro_restart_monitor()) {
                 $ugreenNotice = $action === 'reset' ? 'Defaults restored for this tab and LED monitor restarted.' :
-                    'Settings saved and LED monitor restarted.';
+                    "$savedText and LED monitor restarted.";
                 $ugreenNoticeClass = 'success';
             } else {
                 $recovery = ugreen_pro_recover_settings(
@@ -261,7 +261,9 @@ function ugreen_pro_settings_state(): array
                 $ugreenNoticeClass = 'error';
             }
         } else {
-            $ugreenNotice = 'Please correct the highlighted settings.';
+            $errorTabs = ugreen_pro_error_groups($ugreenErrors);
+            $ugreenNotice = $errorTabs === [$submittedGroup] ? 'Please correct the highlighted settings.' :
+                'Please correct the highlighted settings in ' . implode(', ', $errorTabs) . '.';
             $ugreenNoticeClass = 'error';
         }
     }
@@ -322,6 +324,30 @@ function ugreen_pro_groups(): array
 }
 
 // Build a complete candidate without accepting fields owned by another tab.
+// Tabs saved by one Apply: the submitted tab plus, for save, the other tabs
+// with unsaved edits listed by settings.js. Unknown names reject the request.
+function ugreen_pro_requested_groups($submitted, $extra): array
+{
+    $groups = ugreen_pro_groups();
+    if (!is_string($submitted) || !isset($groups[$submitted]) || !is_string($extra)) return [];
+    $requested = [$submitted];
+    foreach ($extra === '' ? [] : explode(',', $extra) as $name) {
+        if (!isset($groups[$name])) return [];
+        $requested[] = $name;
+    }
+    // Keep the tab order of the page.
+    return array_values(array_intersect(array_keys($groups), $requested));
+}
+
+function ugreen_pro_error_groups(array $errors): array
+{
+    $tabs = [];
+    foreach (ugreen_pro_groups() as $group => $fields) {
+        if (array_intersect(array_column($fields, 0), array_keys($errors))) $tabs[] = $group;
+    }
+    return $tabs;
+}
+
 function ugreen_pro_tab_candidate(array $current, array $posted, string $group, bool $reset): array
 {
     $fields = ugreen_pro_groups()[$group] ?? null;

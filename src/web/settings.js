@@ -203,6 +203,111 @@
   else init();
 })();
 (() => {
+  // One Apply for all tabs: edits in several tabs are saved together. Without
+  // JavaScript each tab form still saves its own tab.
+  if (typeof window === 'undefined' || typeof document === 'undefined' || window.ugreenApplyBar) return;
+  window.ugreenApplyBar = true;
+  const META = ['csrf_token', 'ugreen_pro_group', 'ugreen_pro_groups', 'ugreen_pro_action'];
+  const fieldsOf = form => [...form.elements].filter(field => field.name && !META.includes(field.name) && !field.disabled);
+  const fire = field => ['input', 'change'].forEach(type => field.dispatchEvent(new Event(type, { bubbles: true })));
+  let forms = [], saved = new Map(), bar = null, submitting = false;
+
+  function dirtyForms() {
+    return forms.filter(form => fieldsOf(form).some(field => saved.get(form).get(field.name) !== field.value));
+  }
+  function tabOf(form) {
+    const panel = form.closest('[role="tabpanel"]');
+    return panel?.id ? document.querySelector(`[role="tab"][aria-controls="${panel.id}"]`) : null;
+  }
+  function visibleForm() {
+    return forms.find(form => form.offsetParent !== null) || forms[0];
+  }
+  function update() {
+    const dirty = dirtyForms();
+    forms.forEach(form => {
+      const tab = tabOf(form);
+      tab?.classList.toggle('nas-tab-dirty', dirty.includes(form));
+      tab?.classList.toggle('nas-tab-error', !!form.querySelector('.field-error'));
+    });
+    if (!bar) return;
+    bar.hidden = !dirty.length;
+    bar.querySelector('.nas-apply-text').textContent = dirty.length ?
+      `Unsaved changes in ${dirty.map(form => form.dataset.group).join(', ')}.` : '';
+    document.body.classList.toggle('nas-apply-open', !!dirty.length);
+  }
+  function discard() {
+    forms.forEach(form => fieldsOf(form).forEach(field => {
+      const value = saved.get(form).get(field.name);
+      if (field.value !== value) { field.value = value; fire(field); }
+    }));
+    update();
+  }
+  function onSubmit(event) {
+    const form = event.target;
+    if (!forms.includes(form)) return;
+    const action = event.submitter?.value || 'save';
+    if (action === 'save') {
+      const others = dirtyForms().filter(other => other !== form);
+      form.querySelectorAll('input[data-carried]').forEach(input => input.remove());
+      others.forEach(other => fieldsOf(other).forEach(field => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = field.name;
+        input.value = field.value;
+        input.dataset.carried = 'true';
+        form.appendChild(input);
+      }));
+      form.querySelector('input[name="ugreen_pro_groups"]').value = others.map(other => other.dataset.group).join(',');
+    }
+    submitting = true;
+  }
+  // Keep the bar above a fixed Unraid footer.
+  function placeBar() {
+    if (!bar || bar.hidden || typeof document.elementsFromPoint !== 'function') return;
+    let offset = 0;
+    bar.style.visibility = 'hidden';
+    for (const element of document.elementsFromPoint(window.innerWidth / 2, window.innerHeight - 2)) {
+      if (bar.contains(element)) continue;
+      for (let node = element; node && node !== document.body; node = node.parentElement) {
+        if (getComputedStyle(node).position === 'fixed') { offset = Math.max(offset, window.innerHeight - node.getBoundingClientRect().top); break; }
+      }
+    }
+    bar.style.visibility = '';
+    bar.style.setProperty('--nas-apply-bottom', `${Math.max(0, Math.min(offset, 120))}px`);
+  }
+  function init() {
+    forms = [...document.querySelectorAll('form.nas-front-form[data-group]')];
+    if (!forms.length) return;
+    forms.forEach(form => saved.set(form, new Map(fieldsOf(form).map(field => [field.name, field.value]))));
+    bar = document.createElement('div');
+    bar.className = 'nas-apply-bar';
+    bar.hidden = true;
+    bar.setAttribute('role', 'region');
+    bar.setAttribute('aria-label', 'Unsaved LED settings');
+    bar.innerHTML = '<span class="nas-apply-text" aria-live="polite"></span><button type="button" class="nas-apply-save">Apply</button><button type="button" class="nas-apply-discard">Discard</button>';
+    bar.querySelector('.nas-apply-save').addEventListener('click', () => {
+      const form = visibleForm();
+      form.requestSubmit(form.querySelector('button[value="save"]'));
+    });
+    bar.querySelector('.nas-apply-discard').addEventListener('click', discard);
+    document.body.appendChild(bar);
+    ['input', 'change'].forEach(type => document.addEventListener(type, event => {
+      if (forms.includes(event.target.form)) { update(); placeBar(); }
+    }));
+    document.addEventListener('submit', onSubmit, true);
+    window.addEventListener('beforeunload', event => {
+      if (submitting || !dirtyForms().length) return;
+      event.preventDefault();
+      event.returnValue = '';
+    });
+    window.addEventListener('resize', placeBar);
+    update();
+  }
+  window.UgreenApply = { dirtyForms: () => dirtyForms(), discard: () => discard(), update: () => update() };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+(() => {
   // Structured current state on the Power, LAN, Drives and Advanced tabs,
   // updated from each status.php response.
   if (typeof window === 'undefined' || window.ugreenStateViews) return;

@@ -133,9 +133,10 @@ $tabDescriptions = [
         <p>Identify flashes the bay LED quickly for 30 seconds to locate its drive. Normal indication resumes afterwards. Select a bay to show it in the preview.</p>
       </form>
       <?php endif; ?>
-      <form method="post" class="nas-front-form">
+      <form method="post" class="nas-front-form" data-group="<?= ugreen_pro_escape($ugreenTab) ?>">
         <input type="hidden" name="csrf_token" value="<?= ugreen_pro_escape((string)($var['csrf_token'] ?? '')) ?>">
         <input type="hidden" name="ugreen_pro_group" value="<?= ugreen_pro_escape($ugreenTab) ?>">
+        <input type="hidden" name="ugreen_pro_groups" value="">
         <?php foreach ($fields as $field):
             [$key, $label, $type, $help] = $field;
             $value = (string)($ugreenValues[$key] ?? '');
@@ -200,7 +201,7 @@ $tabDescriptions = [
         <div class="actions">
           <button type="submit" name="ugreen_pro_action" value="save">Apply</button>
           <button type="button" class="nas-front-done" onclick="location.href='/Settings'">Done</button>
-          <button type="submit" name="ugreen_pro_action" value="reset" formnovalidate onclick="return confirm('Restore defaults for this tab?')">Restore tab defaults</button>
+          <button type="submit" name="ugreen_pro_action" value="reset" formnovalidate onclick="return confirm('Restore defaults for this tab? Unsaved changes in other tabs are discarded.')">Restore tab defaults</button>
         </div>
       </form>
       <?php if ($tabKey === 'advanced'): ?>

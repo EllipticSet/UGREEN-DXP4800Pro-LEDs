@@ -254,3 +254,19 @@
 .nas-front-settings .nas-night-segment { position: absolute; top: 0; bottom: 0; background: #5b6fae; }
 .nas-front-settings .nas-night-now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #ff8c28; }
 .nas-front-settings .nas-night-ticks { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; opacity: .65; font-variant-numeric: tabular-nums; }
+
+/* Shared Apply bar for unsaved edits in any tab (settings.js). */
+.nas-apply-bar { position: fixed; left: 50%; bottom: calc(var(--nas-apply-bottom, 0px) + 12px); transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 10px 12px 10px 16px; border: 1px solid #ff8c28; border-radius: 8px; background: #262626; color: #f2f2f2; box-shadow: 0 6px 24px #0006; font-size: 13px; }
+.nas-apply-bar[hidden] { display: none; }
+.nas-apply-bar .nas-apply-text { flex: 1 1 auto; }
+.nas-apply-bar button,
+.nas-apply-bar button:hover,
+.nas-apply-bar button:focus { all: unset; box-sizing: border-box; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.nas-apply-bar button.nas-apply-save { background: #ff8c28; color: #1c1b1b; }
+.nas-apply-bar button.nas-apply-discard { border: 1px solid #8888; color: inherit; }
+.nas-apply-bar button:focus-visible { outline: 2px solid #ff8c28; outline-offset: 2px; }
+body.nas-apply-open { padding-bottom: 72px; }
+[role="tab"].nas-tab-dirty::after,
+[role="tab"].nas-tab-error::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #ff8c28; vertical-align: middle; }
+[role="tab"].nas-tab-error::after { background: #e5484d; }
+@media (max-width: 600px) { .nas-apply-bar { left: 12px; right: 12px; transform: none; flex-wrap: wrap; } }

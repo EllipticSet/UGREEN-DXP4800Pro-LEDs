@@ -47,7 +47,7 @@ Animations use the monitor timings: shutdown and warnings flash 500 ms on and 50
 
 Only opaque RGB colours are supported; black and transparency are rejected. Use brightness 0 to turn a LED off. Unsupported saved black values display the default colour when settings are loaded. The image shows the grey off base at brightness zero and a light proportional to the configured level otherwise; the lowest levels remain visible. The unlit apertures retain an opaque grey base, darker than the surrounding front panel, in light and dark themes.
 
-The preview affects only the image and does not save settings or operate the physical LEDs. **Apply** saves the selected tab and restarts the LED monitor. Help is available by clicking each setting name.
+The preview affects only the image and does not save settings or operate the physical LEDs. **Apply** saves the settings and restarts the LED monitor. Help is available by clicking each setting name.
 
 ### Current state
 
@@ -82,7 +82,7 @@ The plugin uses Intel SMBus I801 and the `led-ugreen` module with `write_protoco
 
 ## Features
 
-- Four native Unraid tabs: **Power LED**, **LAN LED**, **Drives LEDs**, and **Advanced Settings**. Each tab has its own Apply and restore-defaults controls, with help available by clicking a setting name.
+- Four native Unraid tabs: **Power LED**, **LAN LED**, **Drives LEDs**, and **Advanced Settings**. One **Apply** saves the changes made in all tabs, and an Apply bar lists the tabs with unsaved changes. Each tab has its own restore-defaults control, with help available by clicking a setting name.
 - One front-panel image for all tabs, with clickable LEDs and drive bays, a Settings preview with scenarios for each indication and a Live state view of the running monitor, including the Unraid role of each bay.
 - Adjustable colours with preset swatches, and brightness sliders shown as percentages in 10% steps or as raw controller values. The default brightness is 70%.
 - Optional night mode that lowers or turns off the LEDs during a daily period, with warnings kept at normal brightness by default and a timeline of the night period.
@@ -143,7 +143,7 @@ Open **Settings → LED Settings**, or visit `/Settings/LED-Settings`, and selec
 
 All tabs share the front-panel preview described above. On narrow screens, the image sits above the controls. Colours are selected from preset swatches (white, blue, green, orange, red and purple) or with the colour picker, and brightness with a slider that shows the selected value. Options with two or three choices are shown as buttons. **Advanced Settings** groups the brightness display mode and night mode, connectivity checks, the optional drive-bay mapping and monitoring intervals, followed by **Troubleshooting**. The **Optional drive-bay mapping (advanced users)** and **Troubleshooting** sections start closed each time you visit this tab; the mapping section opens automatically when the mapping needs correction. Use **Show / Hide** to open or close them.
 
-**Apply** saves only the selected tab. **Restore tab defaults** resets only that tab. The installed version appears on the right of the tab bar and links to its GitHub release notes.
+Changes are not saved until **Apply** is selected. Tabs with unsaved changes show an orange dot, and a bar at the bottom of the page lists them with **Apply** and **Discard**. **Apply**, in the bar or in any tab, saves the changes of all tabs together and restarts the LED monitor once; if a value is invalid, nothing is saved and the tab that contains it shows a red dot. **Discard** restores the saved values in all tabs. Leaving the page with unsaved changes asks for confirmation. **Restore tab defaults** resets only the selected tab and discards unsaved changes in the other tabs. Without JavaScript, **Apply** saves only the selected tab. The installed version appears on the right of the tab bar and links to its GitHub release notes.
 
 Each LED group defaults to 70% brightness. Percentage mode ranges from 0% (off) to 100% in 10% steps; raw mode accepts values from 0 to 255. Both modes save controller values.
 

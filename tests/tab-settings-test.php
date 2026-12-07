@@ -196,3 +196,24 @@ check($commands === ['/usr/local/sbin/ugreen-pro-leds identify 3'], 'Unexpected 
 check(!ugreen_pro_identify_bay(5, fn() => 0) && !ugreen_pro_identify_bay(2, fn() => 1), 'Invalid bay or failed command must fail.');
 echo "Live status reports monitor, LAN and bay states; identify runs only for bays 1-4.\n";
 echo "Live state adds Unraid disk roles, link speed and the last connectivity check without serial numbers.\n";
+// One Apply saves the submitted tab and the other tabs with unsaved edits, in page order.
+check(ugreen_pro_requested_groups('LAN LED', '') === ['LAN LED'], 'Single tab save changed.');
+check(ugreen_pro_requested_groups('Advanced Settings', 'LAN LED,Power LED') === ['Power LED', 'LAN LED', 'Advanced Settings'], 'Multi-tab save must keep page order.');
+check(ugreen_pro_requested_groups('LAN LED', 'LAN LED') === ['LAN LED'], 'Duplicate tab must be saved once.');
+check(ugreen_pro_requested_groups('LAN LED', 'Power LED,Unknown') === [] && ugreen_pro_requested_groups('Unknown', '') === [] &&
+    ugreen_pro_requested_groups('LAN LED', ['Power LED']) === [] && ugreen_pro_requested_groups(['LAN LED'], '') === [], 'Unknown or malformed tabs must be rejected.');
+$multi = $current;
+$posted = ugreen_pro_defaults();
+$posted['POWER_COLOR'] = '#ff0000';
+$posted['NIGHT_MODE'] = '1';
+$posted['DISK_COLOR'] = '#00ff00';
+foreach (ugreen_pro_requested_groups('Advanced Settings', 'Power LED') as $group) $multi = ugreen_pro_tab_candidate($multi, $posted, $group, false);
+check($multi['POWER_COLOR'] === '#ff0000' && $multi['NIGHT_MODE'] === '1' && $multi['DISK_COLOR'] === $current['DISK_COLOR'] &&
+    $multi['DISK_ATA_PORTS'] === '1 2 3 4', 'Multi-tab candidate must take only the requested tabs.');
+check(ugreen_pro_error_groups(['NETWORK_INTERFACE' => 'x', 'NIGHT_START' => 'y']) === ['LAN LED', 'Advanced Settings'], 'Error tabs must follow page order.');
+$html = '';
+ob_start();
+foreach (array_keys(ugreen_pro_groups()) as $ugreenTab) require __DIR__ . '/../src/web/settings.php';
+$html = ob_get_clean();
+check(substr_count($html, 'name="ugreen_pro_groups" value=""') === 4 && substr_count($html, 'class="nas-front-form" data-group="') === 4, 'Each tab form must carry its group for the shared Apply.');
+echo "One Apply saves several tabs in page order and rejects unknown tabs.\n";
