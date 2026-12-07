@@ -20,5 +20,10 @@ vm.runInNewContext(fs.readFileSync('src/web/settings.js', 'utf8'), context);
   context.document.hidden = true;
   await tick();
   assert.equal(requests.length, 2);
+  // Check now posts URL-encoded data with a timeout; multipart requests were never answered behind a reverse proxy.
+  const source = fs.readFileSync('src/web/settings.js', 'utf8');
+  assert.match(source, /new URLSearchParams\(\{ csrf_token:/);
+  assert.doesNotMatch(source, /new FormData\(/);
+  assert.match(source, /controller\?\.abort\(\), 10000/);
   console.log('Live state refreshes text labels on all tabs, ignores unexpected responses and pauses while hidden.');
 })();

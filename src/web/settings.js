@@ -298,9 +298,11 @@
           result.textContent = message;
         };
         try {
-          const body = new FormData();
-          body.append('csrf_token', button.dataset.csrf || '');
-          const response = await fetch('/plugins/UGREEN-DXP4800Pro-LEDs/check.php', { method: 'POST', body, credentials: 'same-origin' });
+          // URL-encoded like Unraid's own requests; a multipart body was never answered behind a reverse proxy.
+          const body = new URLSearchParams({ csrf_token: button.dataset.csrf || '' });
+          const controller = typeof AbortController === 'function' ? new AbortController() : null;
+          const abort = setTimeout(() => controller?.abort(), 10000);
+          const response = await fetch('/plugins/UGREEN-DXP4800Pro-LEDs/check.php', { method: 'POST', body, credentials: 'same-origin', signal: controller?.signal }).finally(() => clearTimeout(abort));
           const reply = response.ok ? await response.json() : null;
           if (!reply?.ok) { done('Check not started: the LED monitor is not running.'); return; }
           pendingCheck = { before: last?.state?.network?.checked || 0, done };
