@@ -61,7 +61,7 @@ function ugreen_pro_live_status(string $statusDir = '/run/ugreen-pro-leds.status
     $status['controller'] = trim((string)@file_get_contents("$statusDir/controller"));
     $status['night'] = trim((string)@file_get_contents("$statusDir/night")) === '1';
     foreach (preg_split('/\n/', (string)@file_get_contents("$statusDir/network")) as $line) {
-        if (preg_match('/^(mode|interface|problem)=(.*)$/', $line, $parts)) $status['network'][$parts[1]] = $parts[2];
+        if (preg_match('/^(mode|interface|problem|checked)=(.*)$/', $line, $parts)) $status['network'][$parts[1]] = $parts[2];
     }
     foreach (preg_split('/\n/', (string)@file_get_contents("$statusDir/bays")) as $line) {
         if (preg_match('/^bay=([1-4]) port=(\d+) device=(\S*) mode=([a-z]+)$/', $line, $parts)) {
@@ -114,6 +114,62 @@ function ugreen_pro_live_labels(array $status): array
         $labels["bay$bay"] = implode(' · ', $parts);
     }
     return $labels;
+}
+
+// Unraid device name -> role label ("Parity", "Disk 1", "Cache 2"), from disks.ini.
+// Serial numbers and other identifiers in the file are not returned.
+function ugreen_pro_disk_roles(string $disksIni = '/var/local/emhttp/disks.ini'): array
+{
+    $roles = [];
+    foreach (@parse_ini_file($disksIni, true, INI_SCANNER_RAW) ?: [] as $disk) {
+        if (!is_array($disk)) continue;
+        $name = (string)($disk['name'] ?? '');
+        $device = (string)($disk['device'] ?? '');
+        if (!preg_match('/^sd[a-z]{1,3}$/', $device) || !preg_match('/^[A-Za-z][A-Za-z0-9_-]{0,39}$/', $name)) continue;
+        $roles[$device] = preg_match('/^(.*?[A-Za-z_-])(\d+)$/', $name, $parts) ? ucfirst($parts[1]) . ' ' . $parts[2] : ucfirst($name);
+    }
+    return $roles;
+}
+
+// Carrier and speed (Mb/s) of an interface. Bridges, bonds and VLANs without
+// their own speed report the fastest linked lower interface.
+function ugreen_pro_link_info(string $iface, string $sysNet = '/sys/class/net', int $depth = 0): array
+{
+    $info = ['carrier' => null, 'speed' => null];
+    if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,14}$/', $iface) || !is_dir("$sysNet/$iface")) return $info;
+    $carrier = trim((string)@file_get_contents("$sysNet/$iface/carrier"));
+    if ($carrier !== '') $info['carrier'] = $carrier === '1';
+    $speed = (int)trim((string)@file_get_contents("$sysNet/$iface/speed"));
+    if ($speed > 0 && $speed < 1000000) {
+        $info['speed'] = $speed;
+    } elseif ($depth < 3) {
+        foreach (glob("$sysNet/$iface/lower_*") ?: [] as $lower) {
+            $sub = ugreen_pro_link_info(substr(basename($lower), 6), $sysNet, $depth + 1);
+            if ($sub['carrier'] === true && $sub['speed'] !== null && $sub['speed'] > (int)$info['speed']) $info['speed'] = $sub['speed'];
+        }
+    }
+    return $info;
+}
+
+// Machine-readable live state for the settings page. Values are plain data;
+// the page renders them as text.
+function ugreen_pro_live_state(array $status, string $disksIni = '/var/local/emhttp/disks.ini', string $sysNet = '/sys/class/net'): array
+{
+    $state = ['running' => $status['running'], 'missing_driver' => $status['missing_driver'] ?? '',
+        'controller' => $status['controller'] ?? '', 'night' => $status['night'] ?? false, 'network' => null, 'bays' => []];
+    if (!$status['running']) return $state;
+    $network = $status['network'] ?? [];
+    $interface = (string)($network['interface'] ?? '');
+    $checked = (string)($network['checked'] ?? '');
+    $state['network'] = ['mode' => (string)($network['mode'] ?? ''), 'interface' => $interface, 'problem' => (string)($network['problem'] ?? ''),
+        'checked' => preg_match('/^\d{1,12}$/', $checked) ? (int)$checked : null] + ugreen_pro_link_info($interface, $sysNet);
+    $roles = ugreen_pro_disk_roles($disksIni);
+    for ($bay = 1; $bay <= 4; ++$bay) {
+        $info = $status['bays'][$bay] ?? null;
+        $state['bays'][(string)$bay] = $info === null ? ['port' => null, 'device' => '', 'mode' => 'starting', 'role' => null] :
+            ['port' => (int)$info['port'], 'device' => $info['device'], 'mode' => $info['mode'], 'role' => $roles[$info['device']] ?? null];
+    }
+    return $state;
 }
 
 function ugreen_pro_settings_state(): array

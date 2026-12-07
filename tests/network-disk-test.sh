@@ -162,6 +162,12 @@ configure_network >/dev/null
 check "$sim/sys/class/leds/netdev/brightness" 0
 check "$sim/sys/class/leds/netdev/trigger" none
 grep -qx 'mode=offline' "$status_dir/network"
+# The status file records when the last connectivity check ran.
+before=$EPOCHSECONDS
+network_checked='' next_connectivity_check=0
+configure_network >/dev/null
+checked=$(sed -n 's/^checked=//p' "$status_dir/network")
+[[ $checked =~ ^[0-9]+$ ]] && (( checked >= before && checked <= EPOCHSECONDS ))
 night_active() { return 1; }
 reachable=1 next_connectivity_check=0
 configure_network >/dev/null

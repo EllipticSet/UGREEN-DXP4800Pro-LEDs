@@ -1,3 +1,6 @@
+###2.0.0
+- Provide the live state of LED Settings as structured data: Unraid disk role of each bay (Parity, Disk 1, pool device), link speed of the selected interface, including bridges, bonds and VLANs, and the time of the last connectivity check. Drive serial numbers are not included.
+
 ###1.7.0
 - Show the SMART failure colour for a drive that Unraid disables or reports as wrong (red status indicator).
 - Add Sector warnings in Drives LEDs, enabled by default: pending or offline-uncorrectable sectors (SMART attributes 197 and 198) show the SMART failure colour. The check uses the existing non-waking SMART query.

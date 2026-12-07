@@ -134,6 +134,35 @@ try {
     $night = ugreen_pro_live_labels(ugreen_pro_live_status("$run/status", $run));
     check($night['monitor'] === 'LED monitor running, controller i2c-0, night mode active', 'Night mode must be shown with the monitor state.');
     check(str_ends_with($night['lan'], '. Night mode active') && $night['bay1'] === 'ATA 1 · sda · off (night mode)', 'Night mode labels incorrect: ' . json_encode($night));
+    file_put_contents("$run/status/night", "0\n");
+    file_put_contents("$run/status/network", "mode=online\ninterface=br0.10\nproblem=\nchecked=1765130000\n");
+    file_put_contents("$run/status/bays", "bay=1 port=1 device=sda mode=active\nbay=2 port=2 device=sdb mode=standby\nbay=3 port=3 device=sdc mode=failed\n");
+    file_put_contents("$run/disks.ini", "[\"parity\"]\nname=\"parity\"\ndevice=\"sda\"\nid=\"SERIAL-A\"\n[\"disk1\"]\nname=\"disk1\"\ndevice=\"sdb\"\n" .
+        "[\"disk2\"]\nname=\"disk2\"\ndevice=\"\"\n[\"cache2\"]\nname=\"cache2\"\ndevice=\"sdc\"\n[\"bad\"]\nname=\"x;y\"\ndevice=\"sdd\"\n");
+    check(ugreen_pro_disk_roles("$run/disks.ini") === ['sda' => 'Parity', 'sdb' => 'Disk 1', 'sdc' => 'Cache 2'], 'Unexpected disk roles.');
+    check(ugreen_pro_disk_roles("$run/absent.ini") === [], 'A missing disks.ini must give no roles.');
+    $net = "$run/net";
+    foreach (['br0.10' => ['1', ''], 'br0' => ['1', '-1'], 'eth0' => ['1', '2500'], 'eth1' => ['0', '10000'], 'eth2' => ['1', '1000']] as $name => [$carrier, $speed]) {
+        mkdir("$net/$name", 0777, true);
+        file_put_contents("$net/$name/carrier", "$carrier\n");
+        if ($speed !== '') file_put_contents("$net/$name/speed", "$speed\n");
+    }
+    symlink("$net/br0", "$net/br0.10/lower_br0");
+    foreach (['eth0', 'eth1', 'eth2'] as $name) symlink("$net/$name", "$net/br0/lower_$name");
+    check(ugreen_pro_link_info('br0.10', $net) === ['carrier' => true, 'speed' => 2500], 'A VLAN on a bridge must report the fastest linked port.');
+    check(ugreen_pro_link_info('eth1', $net) === ['carrier' => false, 'speed' => 10000], 'A physical port must report its own speed.');
+    check(ugreen_pro_link_info('eth9', $net) === ['carrier' => null, 'speed' => null], 'A missing interface has no link data.');
+    $state = ugreen_pro_live_state(ugreen_pro_live_status("$run/status", $run), "$run/disks.ini", $net);
+    check($state === ['running' => true, 'missing_driver' => '', 'controller' => 'i2c-0', 'night' => false,
+        'network' => ['mode' => 'online', 'interface' => 'br0.10', 'problem' => '', 'checked' => 1765130000, 'carrier' => true, 'speed' => 2500],
+        'bays' => ['1' => ['port' => 1, 'device' => 'sda', 'mode' => 'active', 'role' => 'Parity'],
+            '2' => ['port' => 2, 'device' => 'sdb', 'mode' => 'standby', 'role' => 'Disk 1'],
+            '3' => ['port' => 3, 'device' => 'sdc', 'mode' => 'failed', 'role' => 'Cache 2'],
+            '4' => ['port' => null, 'device' => '', 'mode' => 'starting', 'role' => null]]], 'Unexpected live state: ' . json_encode($state));
+    check(!str_contains(json_encode($state), 'SERIAL'), 'The live state must not contain serial numbers.');
+    unlink("$run/ugreen-pro-leds.ready");
+    $stoppedState = ugreen_pro_live_state(ugreen_pro_live_status("$run/status", $run, ''), "$run/disks.ini", $net);
+    check($stoppedState['running'] === false && $stoppedState['network'] === null && $stoppedState['bays'] === [], 'A stopped monitor has no network or bay state.');
 } finally {
     exec('rm -rf ' . escapeshellarg($run));
 }
@@ -156,3 +185,4 @@ check(ugreen_pro_identify_bay(3, function ($cmd) use (&$commands) { $commands[] 
 check($commands === ['/usr/local/sbin/ugreen-pro-leds identify 3'], 'Unexpected identify command.');
 check(!ugreen_pro_identify_bay(5, fn() => 0) && !ugreen_pro_identify_bay(2, fn() => 1), 'Invalid bay or failed command must fail.');
 echo "Live status reports monitor, LAN and bay states; identify runs only for bays 1-4.\n";
+echo "Live state adds Unraid disk roles, link speed and the last connectivity check without serial numbers.\n";

@@ -244,7 +244,7 @@ internet_reachable() {
 }
 
 network_status() {
-  local status="mode=$1"$'\n'"interface=$2"$'\n'"problem=${network_problem:-}"
+  local status="mode=$1"$'\n'"interface=$2"$'\n'"problem=${network_problem:-}"$'\n'"checked=${network_checked:-}"
   [[ $status != "${last_network_status:-}" ]] || return 0
   write_status network "$status"
   last_network_status=$status
@@ -278,6 +278,8 @@ configure_network() {
   if [[ -n $iface && $carrier == 1 ]]; then
     if [[ ${current_network_interface:-} != "$iface" || ${current_network_mode:-} == down ]] ||
        (( SECONDS >= ${next_connectivity_check:-0} )); then
+      # Wall-clock time of the last connectivity check, shown in LED Settings.
+      network_checked=$EPOCHSECONDS
       if internet_reachable "$iface"; then
         network_online=1
         next_connectivity_check=$((SECONDS + CONNECTIVITY_INTERVAL))

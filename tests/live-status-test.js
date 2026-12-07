@@ -1,7 +1,7 @@
 // Live state refresh sets text labels on every tab from one request and keeps old text on errors.
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
 const fields = ['monitor', 'lan', 'bay1'].map(live => ({ dataset: { live }, textContent: 'old' }));
-let tick, response = { ok: true, json: async () => ({ monitor: 'LED monitor running', lan: '<b>Internet</b>', bay1: 'sda · standby' }) };
+let tick, response = { ok: true, json: async () => ({ version: 2, time: 1765130000, state: { running: true }, labels: { monitor: 'LED monitor running', lan: '<b>Internet</b>', bay1: 'sda · standby' } }) };
 const requests = [];
 const context = {
   window: {},

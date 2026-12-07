@@ -1,6 +1,6 @@
 <?php
 // SPDX-License-Identifier: MIT
-// Read-only live status labels, refreshed by settings.js.
+// Read-only live state: text labels and machine-readable state, refreshed by settings.js.
 require_once __DIR__ . '/settings-controller.php';
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
     http_response_code(405);
@@ -8,4 +8,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
 }
 header('Content-Type: application/json');
 header('Cache-Control: no-store');
-echo json_encode(ugreen_pro_live_labels(ugreen_pro_live_status()), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+$status = ugreen_pro_live_status();
+echo json_encode(['version' => 2, 'time' => time(), 'labels' => ugreen_pro_live_labels($status), 'state' => ugreen_pro_live_state($status)],
+    JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);

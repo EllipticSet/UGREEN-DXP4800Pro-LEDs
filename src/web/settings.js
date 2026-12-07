@@ -147,7 +147,7 @@
     try {
       const response = await fetch('/plugins/UGREEN-DXP4800Pro-LEDs/status.php', { cache: 'no-store', credentials: 'same-origin' });
       if (!response.ok) return;
-      const labels = await response.json();
+      const labels = (await response.json())?.labels || {};
       fields.forEach(field => {
         const label = labels[field.dataset.live];
         if (typeof label === 'string') field.textContent = label;
