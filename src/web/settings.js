@@ -7,7 +7,7 @@
     panel.querySelectorAll('input[type="color"]').forEach(input => {
       let previous = input.value;
       function acceptColour() {
-        const notice = input.parentElement.querySelector('.nas-color-feedback');
+        const notice = (input.closest?.('.nas-colour-row')?.parentElement || input.parentElement).querySelector('.nas-color-feedback');
         const valid = validColour(input.value);
         if (valid) previous = input.value;
         else input.value = previous;
@@ -122,7 +122,11 @@
       button.addEventListener('click', () => { input.value = colour; fire(input); });
       swatches.appendChild(button);
     });
-    input.after(hex, swatches);
+    // Unraid 7 stacks field children in a column; keep the hex code on the colour input's line.
+    const row = make('span', 'nas-colour-row');
+    input.before(row);
+    row.append(input, hex);
+    row.after(swatches);
     ['input', 'change'].forEach(type => input.addEventListener(type, sync));
     sync();
   }
