@@ -398,16 +398,21 @@
       panels.forEach(item => item.querySelector('.nas-front-layout')?.classList.toggle('has-shared-figure', item === panel));
       preview.setTab(panel.dataset.ledTab);
     }
-    // Keep the sticky figure below Unraid's fixed or sticky top bars.
-    const bars = [...document.body.querySelectorAll('*')].filter(element => !figure.contains(element) &&
-      ['fixed', 'sticky'].includes(getComputedStyle(element).position) && element.getBoundingClientRect().width > window.innerWidth / 2);
+    // Keep the sticky figure below Unraid's top bars. Unraid fixes its menu
+    // bar only after scrolling, so the bars are found at the top edge each time.
     let queued = false;
     function stickyTop() {
       queued = false;
-      const bottom = bars.reduce((max, bar) => {
-        const rect = bar.getBoundingClientRect();
-        return rect.top <= 1 && rect.bottom > 0 && rect.bottom < window.innerHeight / 3 ? Math.max(max, rect.bottom) : max;
-      }, 0);
+      let bottom = 0;
+      [0.25, 0.5, 0.75].forEach(share => {
+        (document.elementsFromPoint?.(window.innerWidth * share, 2) || []).forEach(element => {
+          for (let node = element; node && node !== document.body; node = node.parentElement) {
+            if (figure.contains(node) || !['fixed', 'sticky'].includes(getComputedStyle(node).position)) continue;
+            const rect = node.getBoundingClientRect();
+            if (rect.top <= 2 && rect.bottom < window.innerHeight / 3) bottom = Math.max(bottom, rect.bottom);
+          }
+        });
+      });
       figure.style.setProperty('--nas-sticky-top', `${Math.round(bottom) + 16}px`);
     }
     const queueStickyTop = () => { if (!queued) { queued = true; requestAnimationFrame(stickyTop); } };
