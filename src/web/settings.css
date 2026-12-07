@@ -141,6 +141,8 @@
 .nas-front-settings .nas-troubleshooting p { margin: 14px auto 0; max-width: 640px; text-align: center; line-height: 1.5; opacity: .65; }
 
 /* Shared preview (added by settings.js). One figure follows the active tab. */
+/* Unraid tab panels scroll on their own (overflow: auto), which disables sticky positioning. */
+[role="tabpanel"]:has(.nas-front-settings) { overflow: visible !important; }
 .nas-front-settings .nas-front-figure[data-saved] { position: sticky; top: var(--nas-sticky-top, 16px); z-index: 3; }
 .nas-front-settings .nas-front-layout-advanced.has-shared-figure { grid-template-columns: minmax(200px, 280px) minmax(0, 800px); }
 .nas-front-settings .nas-preview-mode { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 12px; border: 1px solid #8886; border-radius: 4px; overflow: hidden; }
