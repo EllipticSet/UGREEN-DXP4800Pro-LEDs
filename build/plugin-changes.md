@@ -10,7 +10,7 @@
 - Show one card per drive bay in the Drives LEDs tab with the Unraid role, state, ATA port, drive and Identify button.
 - Show a night mode summary with the next start or end and a 24-hour timeline. HTTPS endpoints and the check interval are shown only for the connectivity methods that use them.
 - Save the changes of all tabs with one Apply. Tabs with unsaved changes are marked, an Apply bar offers Apply and Discard and then shows the result, and leaving the page with unsaved changes asks for confirmation.
-- Show a compact strip of the six LEDs instead of the front-panel image on phone-sized screens. It stays at the top while scrolling, follows the selected scenario or live state and opens the tab of a selected LED. The Apply bar and the strip use the colours of the active Unraid theme.
+- Show a compact strip of the six LEDs instead of the front-panel image on phone-sized screens. It stays at the top while scrolling, follows the selected scenario or live state and opens the tab of a selected LED. The Apply bar and the strip use the colours of the active Unraid theme, and the preview controls keep their look in the Azure and Gray themes.
 
 ###1.7.0
 - Show the SMART failure colour for a drive that Unraid disables or reports as wrong (red status indicator).

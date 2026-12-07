@@ -144,15 +144,16 @@
 .nas-front-settings .nas-front-figure[data-saved] { position: sticky; top: var(--nas-sticky-top, 16px); z-index: 3; }
 .nas-front-settings .nas-front-layout-advanced.has-shared-figure { grid-template-columns: minmax(200px, 280px) minmax(0, 800px); }
 .nas-front-settings .nas-preview-mode { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 12px; border: 1px solid #8886; border-radius: 4px; overflow: hidden; }
-.nas-front-settings .nas-preview-mode button, .nas-front-settings .nas-preview-mode button:hover, .nas-front-settings .nas-preview-mode button:focus { all: unset; box-sizing: border-box; padding: 6px 8px; text-align: center; cursor: pointer; font-size: .92em; opacity: .75; }
-.nas-front-settings .nas-preview-mode button[aria-pressed="true"] { background: #ff8c28; color: #1c1b1b; font-weight: 600; opacity: 1; }
-.nas-front-settings .nas-preview-mode button:focus-visible { outline: 2px solid #ff8c28; outline-offset: -2px; }
-.nas-front-settings .nas-hot { all: unset; position: absolute; z-index: 3; box-sizing: border-box; border-radius: 6px; cursor: pointer; }
-.nas-front-settings .nas-hot:hover { background: #ff8c2824; }
-.nas-front-settings .nas-hot:focus-visible { outline: 2px solid #ff8c28; }
+.nas-front-settings .nas-preview-mode button[type=button], .nas-front-settings .nas-preview-mode button[type=button]:hover, .nas-front-settings .nas-preview-mode button[type=button]:focus, .nas-front-settings .nas-preview-mode button[type=button]:active { all: unset; box-sizing: border-box; padding: 6px 8px; text-align: center; cursor: pointer; font-size: .92em; opacity: .75; }
+.nas-front-settings .nas-preview-mode button[type=button][aria-pressed="true"] { background: #ff8c28; color: #1c1b1b; font-weight: 600; opacity: 1; }
+.nas-front-settings .nas-preview-mode button[type=button]:focus-visible { outline: 2px solid #ff8c28; outline-offset: -2px; }
+/* Unraid sidebar themes (Azure, Gray) style buttons with .Theme--sidebar selectors; image hotspots stay transparent. */
+.nas-front-settings .nas-front-image button.nas-hot[type=button], .nas-front-settings .nas-front-image button.nas-hot[type=button]:hover, .nas-front-settings .nas-front-image button.nas-hot[type=button]:focus, .nas-front-settings .nas-front-image button.nas-hot[type=button]:active { all: unset; position: absolute; z-index: 3; box-sizing: border-box; border-radius: 6px; cursor: pointer; }
+.nas-front-settings .nas-front-image button.nas-hot[type=button]:hover { background: #ff8c2824; }
+.nas-front-settings .nas-front-image button.nas-hot[type=button]:focus-visible { outline: 2px solid #ff8c28; }
 .nas-front-settings .nas-hot-led { top: 85.6%; height: 6%; }
 .nas-front-settings .nas-hot-bay { top: 9.5%; height: 65%; width: 17.4%; }
-.nas-front-settings .nas-hot-bay.is-selected { box-shadow: inset 0 0 0 2px #ff8c28; }
+.nas-front-settings .nas-front-image button.nas-hot[type=button].nas-hot-bay.is-selected { box-shadow: inset 0 0 0 2px #ff8c28; }
 .nas-front-settings .nas-bay-badge { position: absolute; z-index: 2; top: 61%; transform: translateX(-50%); padding: 2px 7px; border-radius: 10px; background: #1c1b1bcc; color: #f2f2f2; font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .nas-front-settings .nas-preview-scenarios { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 14px; }
 /* Scenario chips: plain pills instead of Unraid's native button style. */
@@ -237,12 +238,13 @@
 .nas-front-settings .field input.nas-range-number { width: 5.5em; flex: none; }
 .nas-front-settings .nas-colour-row { display: inline-flex; align-items: center; align-self: flex-start; }
 .nas-front-settings .nas-segmented { align-self: flex-start; width: max-content; max-width: 100%; display: inline-flex; flex-wrap: wrap; border: 1px solid #8886; border-radius: 4px; overflow: hidden; }
-.nas-front-settings .nas-segmented button,
-.nas-front-settings .nas-segmented button:hover,
-.nas-front-settings .nas-segmented button:focus { all: unset; box-sizing: border-box; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.nas-front-settings .nas-segmented button[type=button],
+.nas-front-settings .nas-segmented button[type=button]:hover,
+.nas-front-settings .nas-segmented button[type=button]:active,
+.nas-front-settings .nas-segmented button[type=button]:focus { all: unset; box-sizing: border-box; padding: 6px 12px; cursor: pointer; font-size: 13px; }
 .nas-front-settings .nas-segmented button + button { border-left: 1px solid #8886; }
-.nas-front-settings .nas-segmented button[aria-pressed="true"] { background: #ff8c28; color: #1c1b1b; font-weight: 600; }
-.nas-front-settings .nas-segmented button:focus-visible { outline: 2px solid #ff8c28; outline-offset: -2px; }
+.nas-front-settings .nas-segmented button[type=button][aria-pressed="true"] { background: #ff8c28; color: #1c1b1b; font-weight: 600; }
+.nas-front-settings .nas-segmented button[type=button]:focus-visible { outline: 2px solid #ff8c28; outline-offset: -2px; }
 
 /* Night mode summary with a 24-hour line in Unraid time. */
 .nas-front-settings .nas-night-summary { max-width: 660px; margin: 4px auto 16px; }
@@ -259,16 +261,17 @@
 .nas-apply-bar { position: fixed; left: 50%; bottom: calc(var(--nas-apply-bottom, 0px) + 12px); transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 10px 12px 10px 16px; border: 1px solid #ff8c28; border-radius: 8px; background: var(--nas-page-bg, #262626); color: var(--nas-page-fg, #f2f2f2); box-shadow: 0 6px 24px #0006; font-size: 13px; }
 .nas-apply-bar[hidden] { display: none; }
 .nas-apply-bar .nas-apply-text { flex: 1 1 auto; }
-.nas-apply-bar button,
-.nas-apply-bar button:hover,
-.nas-apply-bar button:focus { all: unset; box-sizing: border-box; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 600; white-space: nowrap; }
-.nas-apply-bar button.nas-apply-save { background: #ff8c28; color: #1c1b1b; }
-.nas-apply-bar button.nas-apply-discard { border: 1px solid #8888; color: inherit; }
-.nas-apply-bar button:focus-visible { outline: 2px solid #ff8c28; outline-offset: 2px; }
-.nas-apply-bar .nas-apply-close { display: none; }
-.nas-apply-bar.is-result .nas-apply-save,
-.nas-apply-bar.is-result .nas-apply-discard { display: none; }
-.nas-apply-bar.is-result .nas-apply-close { display: inline-block; padding: 2px 8px; font-size: 18px; line-height: 1; font-weight: 400; }
+.nas-apply-bar.nas-apply-bar button[type=button],
+.nas-apply-bar.nas-apply-bar button[type=button]:hover,
+.nas-apply-bar.nas-apply-bar button[type=button]:active,
+.nas-apply-bar.nas-apply-bar button[type=button]:focus { all: unset; box-sizing: border-box; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.nas-apply-bar.nas-apply-bar button.nas-apply-save[type=button] { background: #ff8c28; color: #1c1b1b; }
+.nas-apply-bar.nas-apply-bar button.nas-apply-discard[type=button] { border: 1px solid #8888; color: inherit; }
+.nas-apply-bar.nas-apply-bar button[type=button]:focus-visible { outline: 2px solid #ff8c28; outline-offset: 2px; }
+.nas-apply-bar.nas-apply-bar button.nas-apply-close[type=button] { display: none; }
+.nas-apply-bar.nas-apply-bar.is-result button.nas-apply-save[type=button],
+.nas-apply-bar.nas-apply-bar.is-result button.nas-apply-discard[type=button] { display: none; }
+.nas-apply-bar.nas-apply-bar.is-result button.nas-apply-close[type=button] { display: inline-block; padding: 2px 8px; font-size: 18px; line-height: 1; font-weight: 400; }
 .nas-apply-bar.is-result .nas-apply-text::before { display: inline-block; margin-right: 8px; font-weight: 700; }
 .nas-apply-bar.is-success { border-color: #3fb950; }
 .nas-apply-bar.is-success .nas-apply-text::before { content: "\2713"; color: #3fb950; }
@@ -283,7 +286,7 @@ body.nas-apply-open { padding-bottom: 72px; }
 /* Narrow screens: a strip of the six LEDs replaces the front-panel image (settings.js). */
 .nas-front-settings .nas-led-strip { display: none; }
 @media (max-width: 550px) {
-  .nas-front-settings .nas-front-figure[data-saved] { width: 100%; position: sticky; top: var(--nas-sticky-top, 0px); padding: 8px 0; background: var(--nas-page-bg, #1c1b1b); }
+  .nas-front-settings .nas-front-figure[data-saved] { width: 100%; position: sticky; top: calc(var(--nas-sticky-top, 16px) - 16px); padding: 8px 0; background: var(--nas-page-bg, #1c1b1b); }
   .nas-front-settings .nas-front-figure[data-saved] .nas-front-image { display: none; }
   .nas-front-settings .nas-front-figure[data-saved] .nas-preview-mode { margin-bottom: 8px; }
   .nas-front-settings .nas-front-figure[data-saved] .nas-preview-scenarios { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; margin-top: 8px; padding-bottom: 2px; scrollbar-width: none; }
