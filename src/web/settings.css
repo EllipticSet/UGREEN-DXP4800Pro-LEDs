@@ -303,3 +303,19 @@ body.nas-apply-open { padding-bottom: 72px; }
   .nas-front-settings .nas-led-strip .nas-led-marker { position: relative; top: auto; left: auto; transform: none; width: 18px; height: 7px; border-radius: 2px; overflow: hidden; }
   .nas-front-settings .nas-led-strip .nas-led-power { width: 30px; }
 }
+
+/* Azure and Gray set an !important hover background on every button; keep the plugin's own hover colours. */
+.nas-front-settings .nas-front-image button.nas-hot[type=button]:hover { background-color: #ff8c2824 !important; }
+.nas-front-settings button.nas-swatch[type=button]:hover { background-color: var(--swatch) !important; }
+.nas-front-settings button.nas-chip[type=button]:hover,
+.nas-front-settings .nas-segmented button[type=button]:hover,
+.nas-front-settings .nas-preview-mode button[type=button]:hover,
+.nas-front-settings .nas-led-strip button.nas-strip-item[type=button]:hover,
+.nas-front-settings button.nas-help-toggle[type=button]:hover,
+.nas-front-settings button.nas-feedback-close[type=button]:hover,
+.nas-apply-bar.nas-apply-bar button.nas-apply-discard[type=button]:hover,
+.nas-apply-bar.nas-apply-bar button.nas-apply-close[type=button]:hover { background-color: transparent !important; }
+.nas-front-settings button.nas-chip[type=button][aria-pressed="true"]:hover { background-color: #ff8c2829 !important; }
+.nas-front-settings .nas-segmented button[type=button][aria-pressed="true"]:hover,
+.nas-front-settings .nas-preview-mode button[type=button][aria-pressed="true"]:hover,
+.nas-apply-bar.nas-apply-bar button.nas-apply-save[type=button]:hover { background-color: #ff8c28 !important; }

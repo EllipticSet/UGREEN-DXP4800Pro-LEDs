@@ -33,5 +33,8 @@ vm.runInNewContext(fs.readFileSync('src/web/settings.js', 'utf8'), context);
   const css = fs.readFileSync('src/web/settings.css', 'utf8');
   assert.match(css, /button\.nas-hot\[type=button\]\.nas-hot-bay[^{]*\{ top: 9\.5%; height: 65%; width: 17\.4%; \}/);
   assert.match(css, /button\.nas-hot\[type=button\]\.nas-hot-led[^{]*\{ top: 85\.6%; height: 6%; \}/);
+  // Sidebar themes force an !important hover background on buttons.
+  assert.match(css, /button\.nas-swatch\[type=button\]:hover \{ background-color: var\(--swatch\) !important; \}/);
+  assert.match(css, /button\.nas-hot\[type=button\]:hover \{ background-color: #ff8c2824 !important; \}/);
   console.log('Live state refreshes text labels on all tabs, ignores unexpected responses and pauses while hidden.');
 })();
