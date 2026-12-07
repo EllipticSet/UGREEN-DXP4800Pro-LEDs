@@ -256,7 +256,7 @@
 .nas-front-settings .nas-night-ticks { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; opacity: .65; font-variant-numeric: tabular-nums; }
 
 /* Shared Apply bar for unsaved edits in any tab (settings.js). */
-.nas-apply-bar { position: fixed; left: 50%; bottom: calc(var(--nas-apply-bottom, 0px) + 12px); transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 10px 12px 10px 16px; border: 1px solid #ff8c28; border-radius: 8px; background: #262626; color: #f2f2f2; box-shadow: 0 6px 24px #0006; font-size: 13px; }
+.nas-apply-bar { position: fixed; left: 50%; bottom: calc(var(--nas-apply-bottom, 0px) + 12px); transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 10px 12px 10px 16px; border: 1px solid #ff8c28; border-radius: 8px; background: var(--nas-page-bg, #262626); color: var(--nas-page-fg, #f2f2f2); box-shadow: 0 6px 24px #0006; font-size: 13px; }
 .nas-apply-bar[hidden] { display: none; }
 .nas-apply-bar .nas-apply-text { flex: 1 1 auto; }
 .nas-apply-bar button,
@@ -279,3 +279,24 @@ body.nas-apply-open { padding-bottom: 72px; }
 [role="tab"].nas-tab-error::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #ff8c28; vertical-align: middle; }
 [role="tab"].nas-tab-error::after { background: #e5484d; }
 @media (max-width: 600px) { .nas-apply-bar { left: 12px; right: 12px; transform: none; flex-wrap: wrap; } }
+
+/* Narrow screens: a strip of the six LEDs replaces the front-panel image (settings.js). */
+.nas-front-settings .nas-led-strip { display: none; }
+@media (max-width: 550px) {
+  .nas-front-settings .nas-front-figure[data-saved] { width: 100%; position: sticky; top: var(--nas-sticky-top, 0px); padding: 8px 0; background: var(--nas-page-bg, #1c1b1b); }
+  .nas-front-settings .nas-front-figure[data-saved] .nas-front-image { display: none; }
+  .nas-front-settings .nas-front-figure[data-saved] .nas-preview-mode { margin-bottom: 8px; }
+  .nas-front-settings .nas-front-figure[data-saved] .nas-preview-scenarios { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; margin-top: 8px; padding-bottom: 2px; scrollbar-width: none; }
+  .nas-front-settings .nas-front-figure[data-saved] .nas-preview-scenarios > * { flex: none; }
+  .nas-front-settings .nas-front-figure[data-saved] .nas-preview-caption { min-height: 0; margin-top: 6px; font-size: 12px; }
+  .nas-front-settings .nas-front-figure[data-saved] .nas-preview-caption strong { display: none; }
+  .nas-front-settings .nas-front-figure[data-saved] .nas-preview-caption span { margin-top: 0; }
+  .nas-front-settings .nas-led-strip { display: flex; justify-content: space-between; gap: 6px; padding: 10px 12px; border-radius: 8px; background: #3b3d47; }
+  .nas-front-settings .nas-led-strip button.nas-strip-item[type=button],
+  .nas-front-settings .nas-led-strip button.nas-strip-item[type=button]:hover,
+  .nas-front-settings .nas-led-strip button.nas-strip-item[type=button]:focus { all: unset; box-sizing: border-box; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0; border-radius: 6px; cursor: pointer; color: #e8e8ee; font-size: 11px; }
+  .nas-front-settings .nas-led-strip button.nas-strip-item.is-current { box-shadow: inset 0 0 0 2px #ff8c28; }
+  .nas-front-settings .nas-led-strip button.nas-strip-item:focus-visible { outline: 2px solid #ff8c28; }
+  .nas-front-settings .nas-led-strip .nas-led-marker { position: relative; top: auto; left: auto; transform: none; width: 18px; height: 7px; border-radius: 2px; overflow: hidden; }
+  .nas-front-settings .nas-led-strip .nas-led-power { width: 30px; }
+}

@@ -25,5 +25,9 @@ vm.runInNewContext(fs.readFileSync('src/web/settings.js', 'utf8'), context);
   assert.match(source, /new URLSearchParams\(\{ csrf_token:/);
   assert.doesNotMatch(source, /new FormData\(/);
   assert.match(source, /controller\?\.abort\(\), 10000/);
+  // Phone-sized screens use the LED strip, which mirrors the six image markers.
+  assert.match(source, /const strip = make\('div', 'nas-led-strip'\)/);
+  assert.match(source, /twin\.className = marker\.className/);
+  assert.match(fs.readFileSync('src/web/settings.css', 'utf8'), /@media \(max-width: 550px\) \{\n  \.nas-front-settings \.nas-front-figure\[data-saved\] \{ width: 100%; position: sticky;/);
   console.log('Live state refreshes text labels on all tabs, ignores unexpected responses and pauses while hidden.');
 })();

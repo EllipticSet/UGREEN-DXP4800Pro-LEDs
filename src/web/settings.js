@@ -301,7 +301,16 @@
     bar.style.visibility = '';
     bar.style.setProperty('--nas-apply-bottom', `${Math.max(0, Math.min(offset, 120))}px`);
   }
+  // Page colours of the active Unraid theme, for the Apply bar and the sticky LED strip.
+  function themeColours() {
+    const solid = colour => colour && !/^rgba\(.*,\s*0\)$|^transparent$/.test(colour);
+    const background = [document.body, document.documentElement].map(node => getComputedStyle(node).backgroundColor).find(solid);
+    const root = document.documentElement.style;
+    if (background) root.setProperty('--nas-page-bg', background);
+    root.setProperty('--nas-page-fg', getComputedStyle(document.body).color);
+  }
   function init() {
+    if (typeof getComputedStyle === 'function') themeColours();
     forms = [...document.querySelectorAll('form.nas-front-form[data-group]')];
     if (!forms.length) return;
     forms.forEach(form => saved.set(form, new Map(fieldsOf(form).map(field => [field.name, field.value]))));
@@ -640,6 +649,30 @@
       image.appendChild(badge);
       return badge;
     });
+    // Narrow screens show a strip of the six LEDs instead of the front-panel image.
+    const strip = make('div', 'nas-led-strip');
+    strip.setAttribute('role', 'group');
+    strip.setAttribute('aria-label', 'Front-panel LEDs');
+    const twins = new Map();
+    [['power', 'Power', 'power'], ['lan', 'LAN', 'lan'], ['disk1', '1', 'drives', 1], ['disk2', '2', 'drives', 2], ['disk3', '3', 'drives', 3], ['disk4', '4', 'drives', 4]]
+      .forEach(([key, label, tab, bay]) => {
+        const button = make('button', 'nas-strip-item');
+        button.type = 'button';
+        button.dataset.tab = tab;
+        if (bay) button.dataset.bay = String(bay);
+        button.setAttribute('aria-label', bay ? `Drive bay ${bay} LED` : `${label} LED settings`);
+        const light = make('span', `nas-led-marker nas-led-${key}`);
+        light.setAttribute('aria-hidden', 'true');
+        button.append(light, make('span', 'nas-strip-label', label));
+        button.addEventListener('click', () => {
+          if (bay) view.bay = bay;
+          if (view.tab !== tab && preview.selectTab) preview.selectTab(tab);
+          else render();
+        });
+        twins.set(markers.get(key), light);
+        strip.appendChild(button);
+      });
+    figure.insertBefore(strip, image.nextSibling);
     const scenarios = make('div', 'nas-preview-scenarios');
     scenarios.setAttribute('role', 'group');
     scenarios.setAttribute('aria-label', 'Preview scenario');
@@ -678,9 +711,11 @@
       if (motion.matches || !animated.length || document.hidden) return;
       animated.forEach(marker => {
         if (marker.classList.contains('is-pulse') || Math.random() > 0.25) return;
+        const twin = twins.get(marker);
         marker.classList.add('is-pulse');
+        twin?.classList.add('is-pulse');
         const length = marker.classList.contains('is-traffic') ? 70 : parseInt(marker.style.getPropertyValue('--pulse-ms'), 10) || 80;
-        setTimeout(() => marker.classList.remove('is-pulse'), length);
+        setTimeout(() => { marker.classList.remove('is-pulse'); twin?.classList.remove('is-pulse'); }, length);
       });
     }
     function render() {
@@ -700,6 +735,16 @@
         marker.classList.toggle('is-activity-solid', led.anim === 'activity' && led.idle === 'on');
         marker.classList.toggle('is-idle-dark', led.anim !== 'activity' && led.idle === 'off');
         marker.classList.toggle('is-muted', group.length > 0 && !group.includes(key));
+        const twin = twins.get(marker);
+        if (twin) {
+          twin.className = marker.className;
+          twin.style.cssText = marker.style.cssText;
+        }
+      });
+      strip.querySelectorAll('.nas-strip-item').forEach(button => {
+        const current = button.dataset.tab === view.tab && (!button.dataset.bay || Number(button.dataset.bay) === view.bay);
+        button.classList.toggle('is-current', current);
+        if (current) button.setAttribute('aria-current', 'true'); else button.removeAttribute('aria-current');
       });
       if (outline) {
         outline.className = `nas-led-outline nas-led-outline-${view.tab}`;
