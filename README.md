@@ -25,12 +25,19 @@ Releases follow `MAJOR.MINOR.PATCH`: patch versions contain fixes, minor version
 
 ## Settings preview
 
-<a href="docs/screenshots/NAS-Front-LEDs-power.jpg"><img src="docs/screenshots/NAS-Front-LEDs-power.jpg" alt="Power LED settings" width="600"></a>
+<a href="docs/screenshots/NAS-Front-LEDs-power.jpg"><img src="docs/screenshots/NAS-Front-LEDs-power.jpg" alt="Power LED settings with the front-panel preview" width="600"></a>
+
+<details>
+<summary>Drives LEDs — Live state and drive-bay cards</summary>
+
+<a href="docs/screenshots/NAS-Front-LEDs-drives.jpg"><img src="docs/screenshots/NAS-Front-LEDs-drives.jpg" alt="Drives LEDs settings with Live state, Unraid roles and drive-bay cards" width="600"></a>
+
+</details>
 
 <details>
 <summary>Mobile preview — Power LED</summary>
 
-<a href="docs/screenshots/NAS-Front-LEDs-mobile.jpg"><img src="docs/screenshots/NAS-Front-LEDs-mobile.jpg" alt="Power LED settings on a mobile screen" width="300"></a>
+<a href="docs/screenshots/NAS-Front-LEDs-mobile.jpg"><img src="docs/screenshots/NAS-Front-LEDs-mobile.jpg" alt="Power LED settings on a phone screen with the LED strip" width="300"></a>
 
 </details>
 
