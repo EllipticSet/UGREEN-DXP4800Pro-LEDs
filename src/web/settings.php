@@ -13,7 +13,14 @@ if (!is_string($submittedTab) || !isset(ugreen_pro_groups()[$submittedTab])) $su
 $tabKeys = ['Power LED' => 'power', 'LAN LED' => 'lan', 'Drives LEDs' => 'drives', 'Advanced Settings' => 'advanced'];
 $tabKey = $tabKeys[$ugreenTab];
 $ugreenMissingDriver = ugreen_pro_missing_driver_kernel();
-$ugreenLive = $tabKey === 'advanced' ? [] : ugreen_pro_live_labels(ugreen_pro_live_status(missingDriver: $ugreenMissingDriver));
+$ugreenLiveStatus = $tabKey === 'advanced' ? null : ugreen_pro_live_status(missingDriver: $ugreenMissingDriver);
+$ugreenLive = $ugreenLiveStatus === null ? [] : ugreen_pro_live_labels($ugreenLiveStatus);
+// Saved values for the Live state preview; form fields supply the Settings preview.
+$ugreenPreviewKeys = ['POWER_COLOR', 'POWER_BRIGHTNESS', 'NETWORK_COLOR_ONLINE', 'NETWORK_COLOR_OFFLINE', 'NETWORK_BRIGHTNESS',
+    'DISK_COLOR', 'DISK_COLOR_FAILED', 'DISK_BRIGHTNESS', 'DISK_STANDBY_BREATHING', 'DISK_ACTIVITY_STYLE', 'DISK_PULSE_MS',
+    'BRIGHTNESS_MODE', 'NIGHT_BRIGHTNESS', 'NIGHT_KEEP_WARNINGS'];
+$ugreenSaved = ugreen_pro_read_settings('/boot/config/plugins/UGREEN-DXP4800Pro-LEDs/settings.cfg');
+$ugreenPreviewSaved = array_intersect_key($ugreenSaved, array_flip($ugreenPreviewKeys));
 $categoryStarts = [
     'BRIGHTNESS_MODE' => 'Brightness',
     'CONNECTIVITY_METHOD' => 'Connectivity',
@@ -51,7 +58,7 @@ $tabDescriptions = [
   <?php endif; ?>
   <div class="nas-front-layout <?= $tabKey === 'advanced' ? 'nas-front-layout-advanced' : '' ?>">
     <?php if ($tabKey !== 'advanced'): ?>
-    <figure class="nas-front-figure">
+    <figure class="nas-front-figure" aria-label="Front-panel preview" data-saved="<?= ugreen_pro_escape(json_encode($ugreenPreviewSaved, JSON_UNESCAPED_SLASHES)) ?>" data-live-state="<?= ugreen_pro_escape(json_encode(ugreen_pro_live_state($ugreenLiveStatus), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?>">
       <div class="nas-front-image">
         <img src="/plugins/UGREEN-DXP4800Pro-LEDs/images/nas-front.png?v=<?= substr(hash_file('sha256', __DIR__ . '/images/nas-front.png'), 0, 12) ?>" alt="UGREEN DXP4800 Pro front panel with Power, LAN and four drive LEDs" width="730" height="729">
         <?php foreach (['power', 'lan', 'disk1', 'disk2', 'disk3', 'disk4'] as $led):
@@ -122,9 +129,6 @@ $tabDescriptions = [
             <?php if ($type === 'color'): ?>
               <span class="nas-color-feedback" role="status" hidden>Black and transparency are unsupported. Previous colour restored; use brightness 0 to turn the LED off.</span>
             <?php endif; ?>
-            <?php if (in_array($key, ['NETWORK_COLOR_OFFLINE', 'DISK_COLOR_FAILED'], true)): ?>
-              <div class="nas-led-test-row"><button type="button" class="nas-led-test" data-test-color="<?= $key ?>" aria-pressed="false" aria-label="Preview <?= ugreen_pro_escape($label) ?> in the front-panel preview for 5 seconds">PREVIEW (5s)</button></div>
-            <?php endif; ?>
             <?php if (isset($ugreenErrors[$key])): ?><span class="field-error"><?= ugreen_pro_escape($ugreenErrors[$key]) ?></span><?php endif; ?>
             </dd>
           </dl>
@@ -170,7 +174,7 @@ $tabDescriptions = [
         <strong>Drive bays</strong>
         <div class="nas-bays" aria-live="polite">
           <?php for ($bay = 1; $bay <= 4; ++$bay): ?>
-            <div class="nas-bay">
+            <div class="nas-bay" data-bay="<?= $bay ?>">
               <span class="nas-bay-name">Bay <?= $bay ?></span>
               <span class="nas-bay-state" data-live="bay<?= $bay ?>"><?= ugreen_pro_escape($ugreenLive["bay$bay"]) ?></span>
               <button type="submit" name="ugreen_pro_bay" value="<?= $bay ?>" aria-label="Identify bay <?= $bay ?>"<?= $ugreenMissingDriver !== '' ? ' disabled' : '' ?>>Identify</button>

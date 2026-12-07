@@ -6,7 +6,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
     http_response_code(405);
     exit;
 }
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 $status = ugreen_pro_live_status();
 echo json_encode(['version' => 2, 'time' => time(), 'labels' => ugreen_pro_live_labels($status), 'state' => ugreen_pro_live_state($status)],

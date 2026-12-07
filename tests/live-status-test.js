@@ -5,9 +5,9 @@ let tick, response = { ok: true, json: async () => ({ version: 2, time: 17651300
 const requests = [];
 const context = {
   window: {},
-  setInterval: (fn, ms) => { assert.equal(ms, 5000); tick = fn; },
+  setInterval: (fn, ms) => { assert.equal(ms, 2000); tick = fn; },
   fetch: async (url, options) => { requests.push([url, options.cache]); return response; },
-  document: { hidden: false, querySelectorAll: selector => selector === '[data-live]' ? fields : [], querySelector: () => null },
+  document: { hidden: false, addEventListener: () => {}, querySelectorAll: selector => selector === '[data-live]' ? fields : [], querySelector: () => null },
 };
 vm.runInNewContext(fs.readFileSync('src/web/settings.js', 'utf8'), context);
 (async () => {

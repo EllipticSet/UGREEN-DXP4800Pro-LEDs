@@ -121,15 +121,6 @@
 .nas-front-settings .nas-front-form { display: flex; flex-direction: column; }
 .nas-front-settings .nas-front-form > dl.field { margin: 10px 0; }
 
-.nas-front-settings .nas-led-test-row { margin-top: 8px; }
-.nas-front-settings .nas-led-test { margin: 0; text-transform: none; }
-/* The monitor uses blink 500 500 for an explicit SMART failure. */
-.nas-front-settings .nas-led-marker.is-failure-test::before { animation: nas-smart-failure 1s steps(1, end) infinite; }
-@keyframes nas-smart-failure {
-  0%, 100% { opacity: var(--led-brightness, 1); }
-  50% { opacity: 0; }
-}
-
 .nas-front-settings .nas-color-feedback { display: block; margin-top: 8px; font-size: .9em; line-height: 1.5; }
 
 .nas-front-settings .nas-live-section { margin: 34px 0 0; padding-top: 20px; border-top: 1px solid #8885; text-align: center; line-height: 1.5; }
@@ -148,3 +139,49 @@
 .nas-front-settings .nas-troubleshooting-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin: 0; }
 .nas-front-settings .nas-troubleshooting-actions button[type=submit] { margin: 0; vertical-align: middle; }
 .nas-front-settings .nas-troubleshooting p { margin: 14px auto 0; max-width: 640px; text-align: center; line-height: 1.5; opacity: .65; }
+
+/* Shared preview (added by settings.js). One figure follows the active tab. */
+.nas-front-settings .nas-front-figure[data-saved] { position: sticky; top: 16px; z-index: 3; }
+.nas-front-settings .nas-front-layout-advanced.has-shared-figure { grid-template-columns: minmax(200px, 280px) minmax(0, 800px); }
+.nas-front-settings .nas-preview-mode { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 12px; border: 1px solid #8886; border-radius: 4px; overflow: hidden; }
+.nas-front-settings .nas-preview-mode button { all: unset; box-sizing: border-box; padding: 6px 8px; text-align: center; cursor: pointer; font-size: .92em; opacity: .75; }
+.nas-front-settings .nas-preview-mode button[aria-pressed="true"] { background: #ff8c28; color: #1c1b1b; font-weight: 600; opacity: 1; }
+.nas-front-settings .nas-preview-mode button:focus-visible { outline: 2px solid #ff8c28; outline-offset: -2px; }
+.nas-front-settings .nas-hot { all: unset; position: absolute; z-index: 3; box-sizing: border-box; border-radius: 6px; cursor: pointer; }
+.nas-front-settings .nas-hot:hover { background: #ff8c2824; }
+.nas-front-settings .nas-hot:focus-visible { outline: 2px solid #ff8c28; }
+.nas-front-settings .nas-hot-led { top: 85.6%; height: 6%; }
+.nas-front-settings .nas-hot-bay { top: 9.5%; height: 65%; width: 17.4%; }
+.nas-front-settings .nas-hot-bay.is-selected { box-shadow: inset 0 0 0 2px #ff8c28; }
+.nas-front-settings .nas-bay-badge { position: absolute; z-index: 2; top: 61%; transform: translateX(-50%); padding: 2px 7px; border-radius: 10px; background: #1c1b1bcc; color: #f2f2f2; font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.nas-front-settings .nas-preview-scenarios { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 14px; }
+.nas-front-settings .nas-chip { margin: 0; padding: 3px 11px; border-radius: 14px; font-size: .92em; text-transform: none; }
+.nas-front-settings .nas-chip[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #ff8c28; font-weight: 600; }
+.nas-front-settings .nas-preview-hint { opacity: .65; font-size: .92em; text-align: center; }
+.nas-front-settings .nas-preview-caption { margin: 12px 0 0; text-align: center; line-height: 1.5; min-height: 3em; }
+.nas-front-settings .nas-preview-caption strong { display: block; }
+.nas-front-settings .nas-preview-caption span { display: block; opacity: .7; margin-top: 4px; }
+.nas-front-settings .nas-front-figure.is-compact .nas-preview-scenarios { margin-top: 10px; }
+.nas-front-settings .nas-bay.is-selected .nas-bay-name { color: #ff8c28; }
+
+/* LED animations follow the monitor: blink 500/500, identify 200/200, breath 1 s in/out. */
+.nas-front-settings .nas-led-marker { transition: filter .3s; }
+.nas-front-settings .nas-led-marker.is-muted { filter: grayscale(.6) brightness(.7); }
+.nas-front-settings .nas-led-marker.is-blink::before { animation: nas-led-blink 1s steps(1, end) infinite; }
+.nas-front-settings .nas-led-marker.is-identify::before { animation: nas-led-blink .4s steps(1, end) infinite; }
+.nas-front-settings .nas-led-marker.is-breathe::before { animation: nas-led-breathe 2s ease-in-out infinite; }
+.nas-front-settings .nas-led-marker.is-idle-dark::before,
+.nas-front-settings .nas-led-marker.is-activity-dark::before,
+.nas-front-settings .nas-led-marker.is-activity-solid.is-pulse::before,
+.nas-front-settings .nas-led-marker.is-traffic.is-pulse::before { opacity: 0; }
+.nas-front-settings .nas-led-marker.is-activity-dark.is-pulse::before { opacity: var(--led-brightness, 1); }
+@keyframes nas-led-blink { 0% { opacity: var(--led-brightness, 1); } 50% { opacity: 0; } }
+@keyframes nas-led-breathe { 0%, 100% { opacity: 0; } 50% { opacity: var(--led-brightness, 1); } }
+@media (prefers-reduced-motion: reduce) {
+  .nas-front-settings .nas-led-marker::before { animation: none !important; }
+  .nas-front-settings .nas-led-marker { transition: none; }
+}
+@media (max-width: 1100px) {
+  .nas-front-settings .nas-front-figure[data-saved] { position: static; }
+  .nas-front-settings .nas-front-layout-advanced.has-shared-figure { grid-template-columns: minmax(0, 1fr); }
+}
