@@ -30,12 +30,23 @@ ob_start();
 $var = ['csrf_token' => 'preview-token'];
 foreach (array_keys(ugreen_pro_groups()) as $ugreenTab) require __DIR__ . '/../src/web/settings.php';
 $html = ob_get_clean();
-check(substr_count($html, 'class="nas-led-test"') === 2, 'Only error colours must have Test buttons.');
-check(substr_count($html, 'data-test-color="NETWORK_COLOR_OFFLINE"') === 1, 'Missing Internet unavailable test.');
-check(substr_count($html, 'data-test-color="DISK_COLOR_FAILED"') === 1, 'Missing SMART failure test.');
+check(!str_contains($html, 'nas-led-test') && !str_contains($html, 'PREVIEW (5s)'), 'Preview scenarios replace the 5-second test buttons.');
+check(substr_count($html, 'class="nas-front-figure"') === 3, 'Power, LAN and Drives must render a static preview without JavaScript.');
+preg_match('/data-saved="([^"]*)"/', $html, $saved);
+$saved = json_decode(html_entity_decode($saved[1] ?? '', ENT_QUOTES), true);
+check(is_array($saved) && ($saved['DISK_COLOR'] ?? '') !== '' && !isset($saved['CONNECTIVITY_URL']), 'The preview must carry only saved LED values.');
+preg_match('/data-live-state="([^"]*)"/', $html, $liveState);
+check(is_array(json_decode(html_entity_decode($liveState[1] ?? '', ENT_QUOTES), true)), 'The preview must carry the initial live state.');
+check(substr_count($html, 'class="nas-bay" data-bay=') === 4, 'Bay rows must be addressable from the preview.');
 check(substr_count($html, '<form ') === 6, 'Native tab rendering failed.');
 check(substr_count($html, 'class="nas-live-section nas-identify"') === 1 && substr_count($html, 'name="ugreen_pro_bay"') === 4, 'Drives tab must offer four identify buttons.');
-check(substr_count($html, 'class="nas-live-section"') === 2 && substr_count($html, 'data-live="monitor"') === 1 && substr_count($html, 'data-live="lan"') === 1, 'Power and LAN tabs must show their current state.');
+check(substr_count($html, 'class="nas-live-section nas-state"') === 2 && substr_count($html, 'data-live="monitor"') === 1 && substr_count($html, 'data-live="lan"') === 1, 'Power and LAN tabs must show their current state.');
+$powerHtml = explode('<div class="nas-front-settings" data-led-tab="lan">', explode('<div class="nas-front-settings" data-led-tab="power">', $html)[1])[0];
+check(strpos($powerHtml, 'id="nas-power-state-title"') < strpos($powerHtml, 'class="nas-front-form"'), 'Power LED current state must precede the settings.');
+check(substr_count($html, 'class="nas-check-now"') === 1 && str_contains($html, 'data-csrf="preview-token"'), 'LAN LED must offer Check now with the page token.');
+check(substr_count($html, 'data-show-when="CONNECTIVITY_METHOD=https"') === 2 && substr_count($html, 'data-show-when="CONNECTIVITY_METHOD=https,gateway"') === 1, 'Connectivity fields must declare when they apply.');
+check(substr_count($html, 'data-night-summary') === 1, 'Advanced Settings must show the night summary.');
+check(substr_count($html, 'data-bay-pill') === 4 && substr_count($html, 'data-bay-role') === 4, 'Bay cards must show state and role.');
 check(substr_count($html, 'data-live="bay') === 4, 'Drives tab must show the state of four bays.');
 check(!str_contains(explode('<div class="nas-front-settings" data-led-tab="advanced">', $html)[1], 'data-live='), 'Advanced Settings must not show live state.');
 check(substr_count($html, 'data-color-key=') === 18, 'Each front panel must preview all six LEDs.');
@@ -60,9 +71,10 @@ check(substr_count($html, 'class="nas-help-toggle"') === count(ugreen_pro_defaul
 check(!str_contains($html, '<label for='), 'Setting labels must not activate colour inputs.');
 check(!str_contains($html, '<span>UGREEN DXP4800 Pro</span>'), 'Old image caption remains.');
 
-check(substr_count($html, 'class="nas-settings-category"') === 5, 'Advanced settings categories are missing.');
 $advancedHtml = explode('<div class="nas-front-settings" data-led-tab="advanced">', $html)[1];
-$order = array_map(fn($text) => strpos($advancedHtml, $text), ['>Brightness</h2>', 'name="NIGHT_MODE"', '>Connectivity</h2>',
+check(substr_count($advancedHtml, 'class="nas-settings-category"') === 7, 'Advanced settings categories are missing.');
+check(substr_count($html, '>Colours</h2>') === 2 && substr_count($html, '>Interface</h2>') === 1 && substr_count($html, '>Behaviour</h2>') === 1, 'LAN and Drives sections are missing.');
+$order = array_map(fn($text) => strpos($advancedHtml, $text), ['>Preview</h2>', 'name="PREVIEW_LIVE_DEFAULT"', '>Brightness</h2>', '>Night mode</h2>', 'name="NIGHT_MODE"', 'data-night-summary', '>Connectivity</h2>',
     '>Optional drive-bay mapping (advanced users)</h2>', 'name="DISK_ATA_PORTS"', '>Monitoring</h2>', 'name="DISK_STATUS_INTERVAL"',
     '>Troubleshooting</h2>', 'value="restart">Restart monitor</button>', 'formaction="/plugins/UGREEN-DXP4800Pro-LEDs/diagnostics.php">Download diagnostics</button>']);
 check(!in_array(false, $order, true) && $order === array_values(array_unique($order)) && $order == array_values(array_sort_copy($order)), 'Advanced Settings sections are out of order.');
@@ -134,6 +146,35 @@ try {
     $night = ugreen_pro_live_labels(ugreen_pro_live_status("$run/status", $run));
     check($night['monitor'] === 'LED monitor running, controller i2c-0, night mode active', 'Night mode must be shown with the monitor state.');
     check(str_ends_with($night['lan'], '. Night mode active') && $night['bay1'] === 'ATA 1 · sda · off (night mode)', 'Night mode labels incorrect: ' . json_encode($night));
+    file_put_contents("$run/status/night", "0\n");
+    file_put_contents("$run/status/network", "mode=online\ninterface=br0.10\nproblem=\nchecked=1765130000\nrequest=1765130000123456\n");
+    file_put_contents("$run/status/bays", "bay=1 port=1 device=sda mode=active\nbay=2 port=2 device=sdb mode=standby\nbay=3 port=3 device=sdc mode=failed\n");
+    file_put_contents("$run/disks.ini", "[\"parity\"]\nname=\"parity\"\ndevice=\"sda\"\nid=\"SERIAL-A\"\n[\"disk1\"]\nname=\"disk1\"\ndevice=\"sdb\"\n" .
+        "[\"disk2\"]\nname=\"disk2\"\ndevice=\"\"\n[\"cache2\"]\nname=\"cache2\"\ndevice=\"sdc\"\n[\"bad\"]\nname=\"x;y\"\ndevice=\"sdd\"\n");
+    check(ugreen_pro_disk_roles("$run/disks.ini") === ['sda' => 'Parity', 'sdb' => 'Disk 1', 'sdc' => 'Cache 2'], 'Unexpected disk roles.');
+    check(ugreen_pro_disk_roles("$run/absent.ini") === [], 'A missing disks.ini must give no roles.');
+    $net = "$run/net";
+    foreach (['br0.10' => ['1', ''], 'br0' => ['1', '-1'], 'eth0' => ['1', '2500'], 'eth1' => ['0', '10000'], 'eth2' => ['1', '1000']] as $name => [$carrier, $speed]) {
+        mkdir("$net/$name", 0777, true);
+        file_put_contents("$net/$name/carrier", "$carrier\n");
+        if ($speed !== '') file_put_contents("$net/$name/speed", "$speed\n");
+    }
+    symlink("$net/br0", "$net/br0.10/lower_br0");
+    foreach (['eth0', 'eth1', 'eth2'] as $name) symlink("$net/$name", "$net/br0/lower_$name");
+    check(ugreen_pro_link_info('br0.10', $net) === ['carrier' => true, 'speed' => 2500], 'A VLAN on a bridge must report the fastest linked port.');
+    check(ugreen_pro_link_info('eth1', $net) === ['carrier' => false, 'speed' => 10000], 'A physical port must report its own speed.');
+    check(ugreen_pro_link_info('eth9', $net) === ['carrier' => null, 'speed' => null], 'A missing interface has no link data.');
+    $state = ugreen_pro_live_state(ugreen_pro_live_status("$run/status", $run), "$run/disks.ini", $net);
+    check($state === ['running' => true, 'missing_driver' => '', 'controller' => 'i2c-0', 'night' => false,
+        'network' => ['mode' => 'online', 'interface' => 'br0.10', 'problem' => '', 'checked' => 1765130000, 'request' => '1765130000123456', 'carrier' => true, 'speed' => 2500],
+        'bays' => ['1' => ['port' => 1, 'device' => 'sda', 'mode' => 'active', 'role' => 'Parity'],
+            '2' => ['port' => 2, 'device' => 'sdb', 'mode' => 'standby', 'role' => 'Disk 1'],
+            '3' => ['port' => 3, 'device' => 'sdc', 'mode' => 'failed', 'role' => 'Cache 2'],
+            '4' => ['port' => null, 'device' => '', 'mode' => 'starting', 'role' => null]]], 'Unexpected live state: ' . json_encode($state));
+    check(!str_contains(json_encode($state), 'SERIAL'), 'The live state must not contain serial numbers.');
+    unlink("$run/ugreen-pro-leds.ready");
+    $stoppedState = ugreen_pro_live_state(ugreen_pro_live_status("$run/status", $run, ''), "$run/disks.ini", $net);
+    check($stoppedState['running'] === false && $stoppedState['network'] === null && $stoppedState['bays'] === [], 'A stopped monitor has no network or bay state.');
 } finally {
     exec('rm -rf ' . escapeshellarg($run));
 }
@@ -156,3 +197,53 @@ check(ugreen_pro_identify_bay(3, function ($cmd) use (&$commands) { $commands[] 
 check($commands === ['/usr/local/sbin/ugreen-pro-leds identify 3'], 'Unexpected identify command.');
 check(!ugreen_pro_identify_bay(5, fn() => 0) && !ugreen_pro_identify_bay(2, fn() => 1), 'Invalid bay or failed command must fail.');
 echo "Live status reports monitor, LAN and bay states; identify runs only for bays 1-4.\n";
+echo "Live state adds Unraid disk roles, link speed and the last connectivity check without serial numbers.\n";
+// One Apply saves the submitted tab and the other tabs with unsaved edits, in page order.
+check(ugreen_pro_requested_groups('LAN LED', '') === ['LAN LED'], 'Single tab save changed.');
+check(ugreen_pro_requested_groups('Advanced Settings', 'LAN LED,Power LED') === ['Power LED', 'LAN LED', 'Advanced Settings'], 'Multi-tab save must keep page order.');
+check(ugreen_pro_requested_groups('LAN LED', 'LAN LED') === ['LAN LED'], 'Duplicate tab must be saved once.');
+check(ugreen_pro_requested_groups('LAN LED', 'Power LED,Unknown') === [] && ugreen_pro_requested_groups('Unknown', '') === [] &&
+    ugreen_pro_requested_groups('LAN LED', ['Power LED']) === [] && ugreen_pro_requested_groups(['LAN LED'], '') === [], 'Unknown or malformed tabs must be rejected.');
+$multi = $current;
+$posted = ugreen_pro_defaults();
+$posted['POWER_COLOR'] = '#ff0000';
+$posted['NIGHT_MODE'] = '1';
+$posted['DISK_COLOR'] = '#00ff00';
+foreach (ugreen_pro_requested_groups('Advanced Settings', 'Power LED') as $group) $multi = ugreen_pro_tab_candidate($multi, $posted, $group, false);
+check($multi['POWER_COLOR'] === '#ff0000' && $multi['NIGHT_MODE'] === '1' && $multi['DISK_COLOR'] === $current['DISK_COLOR'] &&
+    $multi['DISK_ATA_PORTS'] === '1 2 3 4', 'Multi-tab candidate must take only the requested tabs.');
+check(ugreen_pro_error_groups(['NETWORK_INTERFACE' => 'x', 'NIGHT_START' => 'y']) === ['LAN LED', 'Advanced Settings'], 'Error tabs must follow page order.');
+$html = '';
+ob_start();
+foreach (array_keys(ugreen_pro_groups()) as $ugreenTab) require __DIR__ . '/../src/web/settings.php';
+$html = ob_get_clean();
+check(substr_count($html, 'name="ugreen_pro_groups" value=""') === 4 && substr_count($html, 'class="nas-front-form" data-group="') === 4, 'Each tab form must carry its group for the shared Apply.');
+check(str_contains(file_get_contents(__DIR__ . '/../src/web/settings.php'), 'data-action="<?='), 'Notices must name their action for the Apply bar.');
+check(!str_contains($html, 'data-saved-value='), 'Saved values must not be repeated when the form shows them.');
+// A rejected Apply shows the submitted values; fields that differ from the saved
+// settings carry the saved value so settings.js keeps those tabs marked unsaved.
+$posted = ugreen_pro_defaults();
+$posted['POWER_COLOR'] = '#FF0000';
+$posted['CONNECTIVITY_INTERVAL'] = '5';
+$posted += ['ugreen_pro_action' => 'save', 'ugreen_pro_group' => 'Power LED', 'ugreen_pro_groups' => 'Advanced Settings'];
+$probe = 'function csrf_terminate() {} $_SERVER["REQUEST_METHOD"] = "POST"; $_POST = json_decode($argv[1], true); $var = ["csrf_token" => "t"]; $ugreenTab = "Power LED"; require $argv[2];';
+$process = proc_open([PHP_BINARY, '-r', $probe, json_encode($posted), __DIR__ . '/../src/web/settings.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+$rejected = stream_get_contents($pipes[1]);
+stream_get_contents($pipes[2]);
+proc_close($process);
+check(str_contains($rejected, 'Please correct the highlighted settings in Advanced Settings.'), 'Invalid carried tab must reject the Apply.');
+check(preg_match('/name="POWER_COLOR"[^>]*value="#ff0000" data-saved-value="#ffffff"/s', $rejected) === 1 &&
+    substr_count($rejected, 'data-saved-value=') === 1, 'Rejected values must carry the saved value for the unsaved-changes check.');
+$source = file_get_contents(__DIR__ . '/../src/web/settings.js');
+check(str_contains($source, 'field.dataset.savedValue ?? field.value'), 'The unsaved-changes check must start from the saved values.');
+check(str_contains($source, 'others.find(other => !other.checkValidity())'), 'Apply must check the other edited tabs before sending them.');
+check(str_contains($source, "invalid.querySelector(':invalid')?.scrollIntoView?.({ block: 'center' })"), 'The invalid field must not stay under the Apply bar.');
+// Live state by default: saved in Advanced Settings, read by the preview, no monitor restart when saved alone.
+check(ugreen_pro_defaults()['PREVIEW_LIVE_DEFAULT'] === '1' && ugreen_pro_page_only_keys() === ['PREVIEW_LIVE_DEFAULT'], 'Live state must be the default view and need no monitor restart.');
+$preview = ugreen_pro_defaults(); $preview['PREVIEW_LIVE_DEFAULT'] = '2';
+check(isset(ugreen_pro_validate($preview)[1]['PREVIEW_LIVE_DEFAULT']), 'Invalid default view accepted.');
+check(substr_count($html, 'data-start-mode="live"') === 3, 'The preview must open with the configured view.');
+check(str_contains($source, "[['live', 'Live state'], ['preview', 'Settings preview']]") && !str_contains($source, 'localStorage'), 'Live state comes first and the setting replaces the remembered view.');
+check(str_contains($source, "event.target.name !== 'PREVIEW_LIVE_DEFAULT') view.mode = 'preview'"), 'An edit must switch to Settings preview.');
+check(str_contains(file_get_contents(__DIR__ . '/../src/web/settings-controller.php'), '!array_diff($changed, ugreen_pro_page_only_keys())'), 'Saving only page settings must skip the monitor restart.');
+echo "One Apply saves several tabs in page order and rejects unknown tabs.\n";

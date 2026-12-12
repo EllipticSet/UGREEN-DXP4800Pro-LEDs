@@ -61,7 +61,7 @@ function ugreen_pro_live_status(string $statusDir = '/run/ugreen-pro-leds.status
     $status['controller'] = trim((string)@file_get_contents("$statusDir/controller"));
     $status['night'] = trim((string)@file_get_contents("$statusDir/night")) === '1';
     foreach (preg_split('/\n/', (string)@file_get_contents("$statusDir/network")) as $line) {
-        if (preg_match('/^(mode|interface|problem)=(.*)$/', $line, $parts)) $status['network'][$parts[1]] = $parts[2];
+        if (preg_match('/^(mode|interface|problem|checked|request)=(.*)$/', $line, $parts)) $status['network'][$parts[1]] = $parts[2];
     }
     foreach (preg_split('/\n/', (string)@file_get_contents("$statusDir/bays")) as $line) {
         if (preg_match('/^bay=([1-4]) port=(\d+) device=(\S*) mode=([a-z]+)$/', $line, $parts)) {
@@ -116,12 +116,70 @@ function ugreen_pro_live_labels(array $status): array
     return $labels;
 }
 
+// Unraid device name -> role label ("Parity", "Disk 1", "Cache 2"), from disks.ini.
+// Serial numbers and other identifiers in the file are not returned.
+function ugreen_pro_disk_roles(string $disksIni = '/var/local/emhttp/disks.ini'): array
+{
+    $roles = [];
+    foreach (@parse_ini_file($disksIni, true, INI_SCANNER_RAW) ?: [] as $disk) {
+        if (!is_array($disk)) continue;
+        $name = (string)($disk['name'] ?? '');
+        $device = (string)($disk['device'] ?? '');
+        if (!preg_match('/^sd[a-z]{1,3}$/', $device) || !preg_match('/^[A-Za-z][A-Za-z0-9_-]{0,39}$/', $name)) continue;
+        $roles[$device] = preg_match('/^(.*?[A-Za-z_-])(\d+)$/', $name, $parts) ? ucfirst($parts[1]) . ' ' . $parts[2] : ucfirst($name);
+    }
+    return $roles;
+}
+
+// Carrier and speed (Mb/s) of an interface. Bridges, bonds and VLANs without
+// their own speed report the fastest linked lower interface.
+function ugreen_pro_link_info(string $iface, string $sysNet = '/sys/class/net', int $depth = 0): array
+{
+    $info = ['carrier' => null, 'speed' => null];
+    if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,14}$/', $iface) || !is_dir("$sysNet/$iface")) return $info;
+    $carrier = trim((string)@file_get_contents("$sysNet/$iface/carrier"));
+    if ($carrier !== '') $info['carrier'] = $carrier === '1';
+    $speed = (int)trim((string)@file_get_contents("$sysNet/$iface/speed"));
+    if ($speed > 0 && $speed < 1000000) {
+        $info['speed'] = $speed;
+    } elseif ($depth < 3) {
+        foreach (glob("$sysNet/$iface/lower_*") ?: [] as $lower) {
+            $sub = ugreen_pro_link_info(substr(basename($lower), 6), $sysNet, $depth + 1);
+            if ($sub['carrier'] === true && $sub['speed'] !== null && $sub['speed'] > (int)$info['speed']) $info['speed'] = $sub['speed'];
+        }
+    }
+    return $info;
+}
+
+// Machine-readable live state for the settings page. Values are plain data;
+// the page renders them as text.
+function ugreen_pro_live_state(array $status, string $disksIni = '/var/local/emhttp/disks.ini', string $sysNet = '/sys/class/net'): array
+{
+    $state = ['running' => $status['running'], 'missing_driver' => $status['missing_driver'] ?? '',
+        'controller' => $status['controller'] ?? '', 'night' => $status['night'] ?? false, 'network' => null, 'bays' => []];
+    if (!$status['running']) return $state;
+    $network = $status['network'] ?? [];
+    $interface = (string)($network['interface'] ?? '');
+    $checked = (string)($network['checked'] ?? '');
+    $state['network'] = ['mode' => (string)($network['mode'] ?? ''), 'interface' => $interface, 'problem' => (string)($network['problem'] ?? ''),
+        'checked' => preg_match('/^\d{1,12}$/', $checked) ? (int)$checked : null,
+        // ID of the last Check now request that a completed check answered.
+        'request' => preg_match('/^\d{1,20}$/', (string)($network['request'] ?? '')) ? (string)$network['request'] : null] + ugreen_pro_link_info($interface, $sysNet);
+    $roles = ugreen_pro_disk_roles($disksIni);
+    for ($bay = 1; $bay <= 4; ++$bay) {
+        $info = $status['bays'][$bay] ?? null;
+        $state['bays'][(string)$bay] = $info === null ? ['port' => null, 'device' => '', 'mode' => 'starting', 'role' => null] :
+            ['port' => (int)$info['port'], 'device' => $info['device'], 'mode' => $info['mode'], 'role' => $roles[$info['device']] ?? null];
+    }
+    return $state;
+}
+
 function ugreen_pro_settings_state(): array
 {
     static $state = null;
     if ($state !== null) return $state;
     $ugreenGroups = ugreen_pro_groups();
-    $ugreenSettingsPath = '/boot/config/plugins/UGREEN-DXP4800Pro-LEDs/settings.cfg';
+    $ugreenSettingsPath = UGREEN_PRO_SETTINGS_FILE;
     $ugreenValues = ugreen_pro_read_settings($ugreenSettingsPath);
     $ugreenErrors = [];
     $ugreenNotice = '';
@@ -167,18 +225,20 @@ function ugreen_pro_settings_state(): array
             }
             return $state = compact('ugreenValues', 'ugreenErrors', 'ugreenNotice', 'ugreenNoticeClass');
         }
-        $allowed = [];
-        if (is_string($submittedGroup)) {
-            foreach ($ugreenGroups[$submittedGroup] ?? [] as $field) $allowed[$field[0]] = true;
-        }
-        if (!$allowed || !in_array($action, ['save', 'reset'], true)) {
+        $saveGroups = in_array($action, ['save', 'reset'], true) ?
+            ugreen_pro_requested_groups($submittedGroup, $action === 'save' ? ($_POST['ugreen_pro_groups'] ?? '') : '') : [];
+        if (!$saveGroups) {
             http_response_code(400);
             $ugreenNotice = 'Please correct the highlighted settings.';
             $ugreenNoticeClass = 'error';
             return $state = compact('ugreenValues', 'ugreenErrors', 'ugreenNotice', 'ugreenNoticeClass');
         }
-        $candidate = ugreen_pro_tab_candidate($ugreenValues, $_POST, $submittedGroup, $action === 'reset');
+        $savedValues = $ugreenValues;
+        $candidate = $ugreenValues;
+        foreach ($saveGroups as $saveGroup) $candidate = ugreen_pro_tab_candidate($candidate, $_POST, $saveGroup, $action === 'reset');
         [$ugreenValues, $ugreenErrors] = ugreen_pro_validate($candidate);
+        $savedText = count($saveGroups) > 1 ?
+            'Settings saved for ' . implode(', ', array_slice($saveGroups, 0, -1)) . ' and ' . end($saveGroups) : 'Settings saved';
         if (!$ugreenErrors) {
             $previous = is_file($ugreenSettingsPath) ? file_get_contents($ugreenSettingsPath) : null;
             if ($previous === false) {
@@ -189,12 +249,16 @@ function ugreen_pro_settings_state(): array
                 $ugreenNoticeClass = 'error';
             } elseif ($missingDriver !== '') {
                 // No monitor can run; keep the settings for the plugin update that adds the driver.
-                $ugreenNotice = ($action === 'reset' ? 'Defaults restored for this tab.' : 'Settings saved.') .
+                $ugreenNotice = ($action === 'reset' ? 'Defaults restored for this tab.' : "$savedText.") .
                     " They take effect after a plugin update provides the LED driver for kernel $missingDriver.";
+                $ugreenNoticeClass = 'success';
+            } elseif (($changed = array_keys(array_diff_assoc($ugreenValues, $savedValues))) && !array_diff($changed, ugreen_pro_page_only_keys())) {
+                // Only LED Settings itself uses these values; the monitor keeps running.
+                $ugreenNotice = $action === 'reset' ? 'Defaults restored for this tab.' : "$savedText.";
                 $ugreenNoticeClass = 'success';
             } elseif (ugreen_pro_restart_monitor()) {
                 $ugreenNotice = $action === 'reset' ? 'Defaults restored for this tab and LED monitor restarted.' :
-                    'Settings saved and LED monitor restarted.';
+                    (count($saveGroups) > 1 ? "$savedText. LED monitor restarted." : 'Settings saved and LED monitor restarted.');
                 $ugreenNoticeClass = 'success';
             } else {
                 $recovery = ugreen_pro_recover_settings(
@@ -205,7 +269,9 @@ function ugreen_pro_settings_state(): array
                 $ugreenNoticeClass = 'error';
             }
         } else {
-            $ugreenNotice = 'Please correct the highlighted settings.';
+            $errorTabs = ugreen_pro_error_groups($ugreenErrors);
+            $ugreenNotice = $errorTabs === [$submittedGroup] ? 'Please correct the highlighted settings.' :
+                'Please correct the highlighted settings in ' . implode(', ', $errorTabs) . '.';
             $ugreenNoticeClass = 'error';
         }
     }
@@ -223,14 +289,14 @@ function ugreen_pro_groups(): array
         ],
         'LAN LED' => [
             ['NETWORK_COLOR_ONLINE', 'Internet available colour', 'color', 'Used when linked and the connectivity check succeeds. Default: white; traffic flashes. Gateway checks local reachability only. Edits preview immediately; Apply updates the LED.'],
-            ['NETWORK_COLOR_OFFLINE', 'Internet unavailable colour', 'color', 'Used when link/checks fail; HTTPS requires both endpoints to fail. Default: orange. Preview affects only the image for 5 seconds. Stop preview or editing either LAN colour restores the normal preview. Apply saves settings.'],
+            ['NETWORK_COLOR_OFFLINE', 'Internet unavailable colour', 'color', 'Used when link/checks fail; HTTPS requires both endpoints to fail. Default: orange. Editing it shows Internet unavailable in the preview for 5 seconds; Apply saves settings.'],
             ['NETWORK_BRIGHTNESS', 'Brightness', 'number', 'Default: 70%. Percentage: 10% steps. Raw (Advanced Settings): 0–255. Zero = off.', 0, 255],
             ['NETWORK_INTERFACE', 'Network interface', 'select', 'Interface for traffic and connectivity checks. Default: Auto follows the first IPv4 default-route interface, usually br0, or the IPv6 one on IPv6-only networks, and shows the interface currently selected. Detected bridges, bonds, VLANs and physical ports are listed with their link state. Apply restarts monitoring.',
                 ['auto' => 'Auto']],
         ],
         'Drives LEDs' => [
             ['DISK_COLOR', 'Healthy drive colour', 'color', 'Activity and standby colour. Default: white. Activity style controls idle lighting; Standby breathing controls sleeping drives. Initially empty bays stay off. The image previews all four LEDs; Apply updates them.'],
-            ['DISK_COLOR_FAILED', 'SMART failure colour', 'color', 'Warning for explicit SMART failure, a drive disabled by Unraid (red status), pending or uncorrectable sectors (see Sector warnings) or disappearance of a detected drive, including intentional removal; Apply clears a removal warning. Default: orange; flashes 500 ms on/off. Failed queries alone are not failures. Preview affects only the image; Stop preview or editing either drive colour restores the healthy preview.'],
+            ['DISK_COLOR_FAILED', 'SMART failure colour', 'color', 'Warning for explicit SMART failure, a drive disabled by Unraid (red status), pending or uncorrectable sectors (see Sector warnings) or disappearance of a detected drive, including intentional removal; Apply clears a removal warning. Default: orange; flashes 500 ms on/off. Failed queries alone are not failures. Editing it flashes the selected bay in the preview for 5 seconds; Apply saves settings.'],
             ['DISK_BRIGHTNESS', 'Brightness', 'number', 'Default: 70%. Percentage: 10% steps. Raw (Advanced Settings): 0–255. Zero = off.', 0, 255],
             ['DISK_STANDBY_BREATHING', 'Standby breathing', 'select', 'Enabled (default): sleeping drives breathe in the healthy colour, with 1 s fade in/out. Disabled: follows Activity style, dark or solid when idle, with I/O pulses. Zero brightness turns LEDs off; failure warnings are unchanged. Apply activates changes.',
                 ['1' => 'Enabled', '0' => 'Disabled']],
@@ -241,6 +307,8 @@ function ugreen_pro_groups(): array
             ['DISK_PULSE_MS', 'Activity pulse (milliseconds)', 'number', 'I/O pulse: 30–1000 ms; default: 80. Dark style pulses on; Solid pulses off. Longer pulses are more visible. Poll interval controls sampling; standby/failure timing is separate.', 30, 1000],
         ],
         'Advanced Settings' => [
+            ['PREVIEW_LIVE_DEFAULT', 'Live state by default', 'select', 'Enabled (default): LED Settings opens with Live state, the LEDs as reported by the running monitor. Disabled: it opens with Settings preview. Either view can be selected above the image, and editing a setting switches to Settings preview. Saving only this setting does not restart the LED monitor.',
+                ['1' => 'Enabled', '0' => 'Disabled']],
             ['BRIGHTNESS_MODE', 'Brightness display', 'select', 'Percentage rounds to 10% steps; Raw preserves exact 0–255 values. Zero turns LEDs off.', ['percent' => 'Percentage (0–100%)', 'raw' => 'Raw (0–255)']],
             ['NIGHT_MODE', 'Night mode', 'select', 'Enabled: lowers LED brightness from Night start to Night end, in the Unraid time zone. Default: disabled. Shutdown indication and Identify are unchanged. Apply activates changes.',
                 ['0' => 'Disabled', '1' => 'Enabled']],
@@ -263,6 +331,36 @@ function ugreen_pro_groups(): array
         ],
     ];
     return $ugreenGroups;
+}
+
+// Settings used only by the settings page; saving them alone needs no monitor restart.
+function ugreen_pro_page_only_keys(): array
+{
+    return ['PREVIEW_LIVE_DEFAULT'];
+}
+
+// Tabs saved by one Apply: the submitted tab plus, for save, the other tabs
+// with unsaved edits listed by settings.js. Unknown names reject the request.
+function ugreen_pro_requested_groups($submitted, $extra): array
+{
+    $groups = ugreen_pro_groups();
+    if (!is_string($submitted) || !isset($groups[$submitted]) || !is_string($extra)) return [];
+    $requested = [$submitted];
+    foreach ($extra === '' ? [] : explode(',', $extra) as $name) {
+        if (!isset($groups[$name])) return [];
+        $requested[] = $name;
+    }
+    // Keep the tab order of the page.
+    return array_values(array_intersect(array_keys($groups), $requested));
+}
+
+function ugreen_pro_error_groups(array $errors): array
+{
+    $tabs = [];
+    foreach (ugreen_pro_groups() as $group => $fields) {
+        if (array_intersect(array_column($fields, 0), array_keys($errors))) $tabs[] = $group;
+    }
+    return $tabs;
 }
 
 // Build a complete candidate without accepting fields owned by another tab.
