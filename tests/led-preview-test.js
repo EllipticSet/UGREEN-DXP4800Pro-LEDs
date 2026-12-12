@@ -1,36 +1,96 @@
+// Front-panel preview model: scenarios, live state, night mode and the monitor's blink timings.
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
-const values = {POWER_COLOR:'#65e879', NETWORK_COLOR_ONLINE:'#59b8ff', NETWORK_COLOR_OFFLINE:'#ffa500', DISK_COLOR:'#ffffff', DISK_COLOR_FAILED:'#ff6a30', DISK_BRIGHTNESS:'179'};
-const leds = ['POWER_COLOR','NETWORK_COLOR_ONLINE',...Array(4).fill('DISK_COLOR')].map(colorKey => ({dataset:{colorKey,brightnessKey:colorKey === 'POWER_COLOR' ? 'POWER_BRIGHTNESS' : colorKey === 'DISK_COLOR' ? 'DISK_BRIGHTNESS' : 'NETWORK_BRIGHTNESS',brightness:'179'}, style:{setProperty(k,v){this[k]=v;}},classList:{toggle(k,v){this[k]=v;}}}));
-const buttons = ['NETWORK_COLOR_OFFLINE','DISK_COLOR_FAILED'].map(testColor => ({dataset:{testColor},setAttribute(k,v){this[k]=v;},addEventListener(k,f){this[k]=f;}}));
-const events = {};
-const panel = {dataset:{},querySelectorAll:s => s === '.nas-led-marker' ? leds : s === '.nas-led-test' ? buttons : [],querySelector:s => {const name=s.match(/name="(.*)"/)[1];return name in values ? {value:values[name]} : null;},addEventListener:(k,f)=>events[k]=f};
-let nextTimer = 0; const timers = new Map();
-const context = {setTimeout:(fn,ms)=>{assert.equal(ms,5000);timers.set(++nextTimer,fn);return nextTimer;},clearTimeout:id=>timers.delete(id),document:{querySelectorAll:()=>[panel],querySelector:()=>null}};
-const script = fs.readFileSync('src/web/settings.js','utf8');vm.runInNewContext(script,context);
-const edit=(name,value)=>{values[name]=value;events.input({target:{name}});};
-const disks=(color,blink)=>leds.slice(2).forEach(l=>{assert.equal(l.style['--led-color'],color);assert.equal(l.classList['is-failure-test'],blink);});
-assert.equal(leds[0].style['--led-color'],'#65e879');assert.equal(leds[1].style['--led-color'],'#59b8ff');
-assert.equal(events.focusin,undefined);
-edit('DISK_COLOR_FAILED','#ce55ff');disks('#ffffff',false);
-edit('NETWORK_COLOR_OFFLINE','#ff3300');assert.equal(leds[1].style['--led-color'],'#59b8ff');
-buttons[1].click();disks('#ce55ff',true);assert.equal(buttons[1].textContent,'STOP PREVIEW');assert.equal(buttons[1]['aria-pressed'],'true');
-buttons[0].click();assert.equal(leds[1].style['--led-color'],'#ff3300');assert.equal(leds[1].classList['is-failure-test'],false);
-buttons[1].click();disks('#ffffff',false);assert.equal(buttons[1].textContent,'PREVIEW (5s)');
-buttons[1].click();edit('DISK_COLOR_FAILED','#ffaa22');disks('#ffffff',false);buttons[1].click();disks('#ffaa22',true);
-edit('DISK_COLOR','#11dd66');disks('#11dd66',false);
-buttons[0].click();assert.equal(leds[1].style['--led-color'],'#59b8ff');
-buttons[1].click();edit('DISK_BRIGHTNESS','0');disks('#ffaa22',true);leds.slice(2).forEach(l=>assert.equal(l.style['--led-brightness'],0));assert.equal(leds[0].style['--led-brightness'],1);
-edit('DISK_BRIGHTNESS','1');leds.slice(2).forEach(l=>assert.equal(l.style['--led-brightness'],1));
-edit('DISK_BRIGHTNESS','26');leds.slice(2).forEach(l=>assert.equal(l.style['--led-brightness'],1));
-edit('DISK_BRIGHTNESS','255');leds.slice(2).forEach(l=>assert.equal(l.style['--led-brightness'],1));
-buttons[1].click(); // Stop the current test and cancel its timeout.
-assert.equal(timers.size,0);
-buttons[1].click();assert.equal(timers.size,1);
-const expire=[...timers.values()][0];expire();
-disks('#11dd66',false);assert.equal(buttons[1].textContent,'PREVIEW (5s)');assert.equal(timers.size,0);
-buttons[0].click();const lanExpire=[...timers.values()][0];lanExpire();
-assert.equal(leds[1].style['--led-color'],'#59b8ff');assert.equal(buttons[0].textContent,'PREVIEW (5s)');assert.equal(timers.size,0);
-const oldClick=buttons[1].click;vm.runInNewContext(script,context);assert.equal(buttons[1].click,oldClick);
-const css=fs.readFileSync('src/web/settings.css','utf8');assert.match(css,/nas-smart-failure 1s steps\(1, end\) infinite/);assert.match(css,/50% \{ opacity: 0; \}/);
-assert.match(fs.readFileSync('src/ugreen-pro-leds','utf8'),/blink 500 500/);
-console.log('PASS: error edits remain hidden, explicit Preview/Stop, SMART-only 500/500 blink, four bays, retest after editing, normal colour edits, brightness and repeated initialization.');
+const context = { window: {}, document: { readyState: 'complete', querySelector: () => null, querySelectorAll: () => [] } };
+vm.runInNewContext(fs.readFileSync('src/web/settings.js', 'utf8'), context);
+const { model, caption } = context.window.UgreenPreviewModel;
+const settings = {
+  POWER_COLOR: '#65e879', POWER_BRIGHTNESS: '179', NETWORK_COLOR_ONLINE: '#59b8ff', NETWORK_COLOR_OFFLINE: '#ffa500', NETWORK_BRIGHTNESS: '179',
+  DISK_COLOR: '#ffffff', DISK_COLOR_FAILED: '#ff6a30', DISK_BRIGHTNESS: '179', DISK_STANDBY_BREATHING: '1', DISK_ACTIVITY_STYLE: 'dark',
+  DISK_PULSE_MS: '80', BRIGHTNESS_MODE: 'percent', NIGHT_BRIGHTNESS: '51', NIGHT_KEEP_WARNINGS: '1',
+};
+const bays = modes => Object.fromEntries(modes.map((mode, index) => [index + 1, { port: index + 1, device: mode === 'empty' ? '' : `sd${'abcd'[index]}`, mode, role: index === 0 ? 'Parity' : null }]));
+const live = { running: true, missing_driver: '', controller: 'i2c-0', night: false, network: { mode: 'online', interface: 'br0' }, bays: bays(['active', 'standby', 'empty', 'failed']) };
+const view = (extra = {}) => ({ tab: 'drives', mode: 'preview', scenario: 'activity', bay: 1, live, ...extra });
+const disks = result => [1, 2, 3, 4].map(bay => result.leds[`disk${bay}`]);
+
+let result = model(settings, view());
+assert.equal(result.leds.power.color, '#65e879');
+assert.equal(result.leds.lan.color, '#59b8ff');
+assert.deepEqual(disks(result).map(led => led.anim), ['activity', 'activity', '', 'activity'], 'Empty bays stay off; occupied bays show activity.');
+assert.equal(disks(result)[2].level, 0);
+
+result = model(settings, view({ scenario: 'failure', bay: 2 }));
+assert.equal(disks(result)[1].color, '#ff6a30');
+assert.equal(disks(result)[1].anim, 'blink');
+assert.equal(disks(result)[0].anim, '', 'Other bays stay idle while one bay shows a failure.');
+
+result = model(settings, view({ scenario: 'identify', bay: 4 }));
+assert.deepEqual([disks(result)[3].anim, disks(result)[3].level, disks(result)[3].color], ['identify', 255, '#ffffff']);
+
+result = model(settings, view({ scenario: 'standby' }));
+assert.equal(disks(result)[0].anim, 'breathe');
+result = model({ ...settings, DISK_STANDBY_BREATHING: '0' }, view({ scenario: 'standby' }));
+assert.deepEqual([disks(result)[0].anim, disks(result)[0].idle], ['', 'off'], 'Without breathing, standby follows the activity style.');
+
+result = model(settings, view({ tab: 'power', scenario: 'shutdown' }));
+assert.equal(result.leds.power.anim, 'blink');
+result = model(settings, view({ tab: 'lan', scenario: 'offline' }));
+assert.deepEqual([result.leds.lan.color, result.leds.lan.level], ['#ffa500', 179]);
+result = model(settings, view({ tab: 'lan', scenario: 'traffic' }));
+assert.equal(result.leds.lan.anim, 'traffic');
+
+// Night caps the level; warnings keep their brightness unless configured otherwise.
+result = model(settings, view({ scenario: 'night' }));
+assert.equal(result.night, true);
+assert.equal(result.leds.power.level, 51);
+result = model(settings, view({ mode: 'live' }));
+assert.equal(disks(result)[3].level, 179);
+result = model(settings, view({ mode: 'live', live: { ...live, night: true } }));
+assert.deepEqual([result.leds.power.level, disks(result)[3].level], [51, 179]);
+result = model({ ...settings, NIGHT_KEEP_WARNINGS: '0' }, view({ mode: 'live', live: { ...live, night: true } }));
+assert.equal(disks(result)[3].level, 51);
+
+// Live state uses the monitor modes and never invents activity.
+result = model(settings, view({ mode: 'live' }));
+assert.deepEqual(disks(result).map(led => led.anim), ['', 'breathe', '', 'blink']);
+assert.equal(disks(result)[0].idle, 'off');
+result = model(settings, view({ mode: 'live', live: { ...live, network: { mode: 'down', interface: 'br0' } } }));
+assert.deepEqual([result.leds.lan.color, result.leds.lan.anim], ['#ffa500', '']);
+result = model({ ...settings, NETWORK_BRIGHTNESS: '0' }, view({ mode: 'live' }));
+assert.equal(result.leds.lan.level, 0);
+result = model(settings, view({ mode: 'live', live: { ...live, running: false } }));
+assert.ok(Object.values(result.leds).every(led => led.level === 0), 'A stopped monitor shows every LED off.');
+result = model(settings, view({ mode: 'live', live: null }));
+assert.ok(Object.values(result.leds).every(led => led.level === 0));
+
+const [title, body] = caption(settings, view({ mode: 'live' }), model(settings, view({ mode: 'live' })));
+assert.equal(title, 'Live state');
+assert.match(body, /^Bay 1 \(Parity\): active \(dark when idle\); Bay 2: standby \(breathing\); Bay 3: empty; Bay 4: warning\./);
+assert.match(body, /Activity pulses are not shown live\./);
+assert.match(caption(settings, view({ mode: 'live', live: { running: false, missing_driver: '6.18.61-Unraid' } }), result)[1], /LED driver missing for kernel 6\.18\.61-Unraid/);
+assert.match(caption(settings, view({ tab: 'power', scenario: 'night', reducedMotion: true }), model(settings, view({ tab: 'power', scenario: 'night' })))[0], /night brightness/);
+assert.match(caption(settings, view({ tab: 'lan', scenario: 'night' }), model(settings, view({ tab: 'lan', scenario: 'night' })))[1], /Night mode is disabled in Advanced Settings\./);
+assert.doesNotMatch(caption({ ...settings, NIGHT_MODE: '1' }, view({ tab: 'lan', scenario: 'night' }), model(settings, view({ tab: 'lan', scenario: 'night' })))[1], /Night mode is disabled/);
+assert.match(caption(settings, view({ tab: 'power', scenario: 'shutdown', reducedMotion: true }), model(settings, view({ tab: 'power', scenario: 'shutdown' })))[1], /Animations are paused/);
+
+// Editing a setting shows the indication it controls; the other settings keep the tab's normal indication.
+const { FIELD_SCENARIOS, BASE } = context.window.UgreenPreviewModel;
+assert.deepEqual(JSON.parse(JSON.stringify(BASE)), { power: 'normal', lan: 'normal', drives: 'activity', advanced: 'normal' });
+assert.equal(FIELD_SCENARIOS.DISK_COLOR_FAILED, 'failure');
+assert.equal(FIELD_SCENARIOS.NETWORK_COLOR_OFFLINE, 'offline');
+assert.equal(FIELD_SCENARIOS.DISK_STANDBY_BREATHING, 'standby');
+assert.equal(FIELD_SCENARIOS.NIGHT_BRIGHTNESS, 'night');
+assert.equal(FIELD_SCENARIOS.POWER_COLOR, undefined);
+assert.match(caption(settings, view({ scenario: 'failure' }), model(settings, view({ scenario: 'failure' })))[0], /^Settings preview: SMART failure$/);
+assert.equal(caption(settings, view(), model(settings, view()))[0], 'Settings preview');
+const source = fs.readFileSync('src/web/settings.js', 'utf8');
+assert.doesNotMatch(source, /nas-chip|nas-preview-scenarios/, 'Scenario buttons are replaced by previews while editing.');
+assert.match(source, /const SCENARIO_MS = 5000;/);
+const css = fs.readFileSync('src/web/settings.css', 'utf8');
+assert.match(css, /is-blink::before \{ animation: nas-led-blink 1s steps\(1, end\) infinite/);
+assert.match(css, /is-identify::before \{ animation: nas-led-blink \.4s steps\(1, end\) infinite/);
+assert.match(css, /is-breathe::before \{ animation: nas-led-breathe 2s/);
+assert.match(css, /prefers-reduced-motion: reduce/);
+const monitor = fs.readFileSync('src/ugreen-pro-leds', 'utf8');
+['blink 500 500', 'blink 200 200', 'breath 1000 1000'].forEach(timing => assert.ok(monitor.includes(timing), timing));
+console.log('Preview scenarios, live state, night levels and LED timings match the monitor.');

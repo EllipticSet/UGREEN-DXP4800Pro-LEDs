@@ -13,14 +13,35 @@ if (!is_string($submittedTab) || !isset(ugreen_pro_groups()[$submittedTab])) $su
 $tabKeys = ['Power LED' => 'power', 'LAN LED' => 'lan', 'Drives LEDs' => 'drives', 'Advanced Settings' => 'advanced'];
 $tabKey = $tabKeys[$ugreenTab];
 $ugreenMissingDriver = ugreen_pro_missing_driver_kernel();
-$ugreenLive = $tabKey === 'advanced' ? [] : ugreen_pro_live_labels(ugreen_pro_live_status(missingDriver: $ugreenMissingDriver));
+$ugreenLiveStatus = $tabKey === 'advanced' ? null : ugreen_pro_live_status(missingDriver: $ugreenMissingDriver);
+$ugreenLive = $ugreenLiveStatus === null ? [] : ugreen_pro_live_labels($ugreenLiveStatus);
+// Saved values for the Live state preview; form fields supply the Settings preview.
+$ugreenPreviewKeys = ['POWER_COLOR', 'POWER_BRIGHTNESS', 'NETWORK_COLOR_ONLINE', 'NETWORK_COLOR_OFFLINE', 'NETWORK_BRIGHTNESS',
+    'DISK_COLOR', 'DISK_COLOR_FAILED', 'DISK_BRIGHTNESS', 'DISK_STANDBY_BREATHING', 'DISK_ACTIVITY_STYLE', 'DISK_PULSE_MS',
+    'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_START', 'NIGHT_END', 'NIGHT_BRIGHTNESS', 'NIGHT_KEEP_WARNINGS', 'CONNECTIVITY_METHOD'];
+$ugreenSaved = ugreen_pro_read_settings(UGREEN_PRO_SETTINGS_FILE);
+$ugreenPreviewSaved = array_intersect_key($ugreenSaved, array_flip($ugreenPreviewKeys));
+$ugreenState = $ugreenLiveStatus === null ? null : ugreen_pro_live_state($ugreenLiveStatus);
+// Short bay states for the bay cards; settings.js keeps them current.
+$ugreenBayPills = ['active' => ['Active', 'ok'], 'standby' => ['Standby', 'muted'], 'failed' => ['Warning', 'bad'], 'off' => ['Off', 'muted'],
+    'empty' => ['Empty', 'muted'], 'disabled' => ['Disabled', 'muted'], 'identify' => ['Identifying', 'warn'], 'starting' => ['Starting', 'muted']];
+$ugreenCsrf = (string)($var['csrf_token'] ?? '');
 $categoryStarts = [
+    'PREVIEW_LIVE_DEFAULT' => 'Preview',
     'BRIGHTNESS_MODE' => 'Brightness',
+    'NIGHT_MODE' => 'Night mode',
     'CONNECTIVITY_METHOD' => 'Connectivity',
     'POLL_INTERVAL' => 'Monitoring',
+    'NETWORK_COLOR_ONLINE' => 'Colours',
+    'NETWORK_INTERFACE' => 'Interface',
+    'DISK_COLOR' => 'Colours',
+    'DISK_STANDBY_BREATHING' => 'Behaviour',
 ];
 $ugreenMappingOpen = isset($ugreenErrors['DISK_ATA_PORTS']);
 $ugreenNightFields = ['NIGHT_START', 'NIGHT_END', 'NIGHT_BRIGHTNESS', 'NIGHT_KEEP_WARNINGS'];
+// Fields that apply only to some connectivity methods; settings.js hides the others.
+$ugreenShowWhen = ['CONNECTIVITY_URL' => 'CONNECTIVITY_METHOD=https', 'CONNECTIVITY_FALLBACK_URL' => 'CONNECTIVITY_METHOD=https',
+    'CONNECTIVITY_INTERVAL' => 'CONNECTIVITY_METHOD=https,gateway'];
 $tabDescriptions = [
     'power' => 'Power indication while running and during shutdown.',
     'lan' => 'Network activity and connectivity status.',
@@ -51,7 +72,7 @@ $tabDescriptions = [
   <?php endif; ?>
   <div class="nas-front-layout <?= $tabKey === 'advanced' ? 'nas-front-layout-advanced' : '' ?>">
     <?php if ($tabKey !== 'advanced'): ?>
-    <figure class="nas-front-figure">
+    <figure class="nas-front-figure" aria-label="Front-panel preview" data-start-mode="<?= $ugreenSaved['PREVIEW_LIVE_DEFAULT'] === '0' ? 'preview' : 'live' ?>" data-saved="<?= ugreen_pro_escape(json_encode($ugreenPreviewSaved, JSON_UNESCAPED_SLASHES)) ?>" data-live-state="<?= ugreen_pro_escape(json_encode($ugreenState, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?>">
       <div class="nas-front-image">
         <img src="/plugins/UGREEN-DXP4800Pro-LEDs/images/nas-front.png?v=<?= substr(hash_file('sha256', __DIR__ . '/images/nas-front.png'), 0, 12) ?>" alt="UGREEN DXP4800 Pro front panel with Power, LAN and four drive LEDs" width="730" height="729">
         <?php foreach (['power', 'lan', 'disk1', 'disk2', 'disk3', 'disk4'] as $led):
@@ -69,15 +90,63 @@ $tabDescriptions = [
     <?php endif; ?>
     <div class="nas-front-controls">
       <?php if ($ugreenNotice !== '' && $submittedTab === $ugreenTab): ?>
-        <div class="nas-feedback <?= ugreen_pro_escape($ugreenNoticeClass) ?>" role="<?= $ugreenNoticeClass === 'error' ? 'alert' : 'status' ?>">
+        <div class="nas-feedback <?= ugreen_pro_escape($ugreenNoticeClass) ?>" data-action="<?= ugreen_pro_escape(is_string($_POST['ugreen_pro_action'] ?? null) ? $_POST['ugreen_pro_action'] : '') ?>" role="<?= $ugreenNoticeClass === 'error' ? 'alert' : 'status' ?>">
           <i class="fa <?= $ugreenNoticeClass === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle' ?>" aria-hidden="true"></i>
           <span><?= ugreen_pro_escape($ugreenNotice) ?></span>
           <button type="button" class="nas-feedback-close" aria-label="Dismiss message">&times;</button>
         </div>
       <?php endif; ?>
-      <form method="post" class="nas-front-form">
+      <?php if ($tabKey === 'power'): ?>
+      <section class="nas-live-section nas-state" aria-live="polite" aria-labelledby="nas-power-state-title">
+        <h2 class="nas-settings-category" id="nas-power-state-title">Current state</h2>
+        <div class="nas-state-grid">
+          <div><span class="nas-state-key">LED monitor</span><span class="nas-state-value" data-live="monitor"><?= ugreen_pro_escape($ugreenLive['monitor']) ?></span></div>
+          <div><span class="nas-state-key">Night mode</span><span class="nas-state-value" data-state="night"><?= $ugreenSaved['NIGHT_MODE'] === '1' ? (($ugreenState['night'] ?? false) ? 'Active' : 'Inactive') : 'Disabled' ?></span></div>
+          <div><span class="nas-state-key">LED driver</span><span class="nas-state-value"><?= ugreen_pro_escape($ugreenMissingDriver !== '' ? 'Missing for kernel ' . $ugreenMissingDriver : 'led-ugreen, kernel ' . php_uname('r')) ?></span></div>
+        </div>
+      </section>
+      <?php elseif ($tabKey === 'lan'): ?>
+      <section class="nas-live-section nas-state" aria-live="polite" aria-labelledby="nas-lan-state-title">
+        <h2 class="nas-settings-category" id="nas-lan-state-title">Current state</h2>
+        <div class="nas-state-grid">
+          <div><span class="nas-state-key">Link</span><span class="nas-state-value" data-state="link"></span></div>
+          <div><span class="nas-state-key">Interface</span><span class="nas-state-value" data-state="interface"></span></div>
+          <div><span class="nas-state-key">Internet</span><span class="nas-state-value" data-live="lan"><?= ugreen_pro_escape($ugreenLive['lan']) ?></span></div>
+          <div><span class="nas-state-key">Last check</span><span class="nas-state-value" data-state="checked"></span></div>
+        </div>
+        <p class="nas-state-problem" data-state="problem" hidden></p>
+        <div class="nas-state-actions" data-connectivity="<?= ugreen_pro_escape($ugreenSaved['CONNECTIVITY_METHOD']) ?>" hidden>
+          <button type="button" class="nas-check-now" data-csrf="<?= ugreen_pro_escape($ugreenCsrf) ?>"<?= $ugreenMissingDriver !== '' ? ' disabled' : '' ?>>Check now</button>
+          <span class="nas-check-result" role="status"></span>
+        </div>
+      </section>
+      <?php elseif ($tabKey === 'drives'): ?>
+      <form method="post" class="nas-live-section nas-identify" aria-labelledby="nas-bays-title">
+        <input type="hidden" name="csrf_token" value="<?= ugreen_pro_escape($ugreenCsrf) ?>">
+        <input type="hidden" name="ugreen_pro_group" value="Drives LEDs">
+        <input type="hidden" name="ugreen_pro_action" value="identify">
+        <h2 class="nas-settings-category" id="nas-bays-title">Drive bays</h2>
+        <div class="nas-bays" aria-live="polite">
+          <?php for ($bay = 1; $bay <= 4; ++$bay):
+            $ugreenBay = $ugreenState['bays'][(string)$bay] ?? ['mode' => 'starting', 'role' => null, 'device' => '', 'port' => null];
+            [$ugreenPillText, $ugreenPillClass] = $ugreenBayPills[$ugreenBay['mode']] ?? [$ugreenBay['mode'], 'muted'];
+            if (!($ugreenState['running'] ?? false)) [$ugreenPillText, $ugreenPillClass] = [$ugreenMissingDriver !== '' ? 'No driver' : 'Stopped', 'muted'];
+          ?>
+            <div class="nas-bay" data-bay="<?= $bay ?>">
+              <div class="nas-bay-top"><span class="nas-bay-name">Bay <?= $bay ?></span><span class="nas-pill <?= $ugreenPillClass ?>" data-bay-pill><?= ugreen_pro_escape($ugreenPillText) ?></span></div>
+              <span class="nas-bay-role" data-bay-role><?= ugreen_pro_escape($ugreenBay['role'] ?? ($ugreenBay['device'] !== '' ? 'Not in the array' : 'No drive')) ?></span>
+              <span class="nas-bay-state" data-live="bay<?= $bay ?>"><?= ugreen_pro_escape($ugreenLive["bay$bay"]) ?></span>
+              <button type="submit" name="ugreen_pro_bay" value="<?= $bay ?>" aria-label="Identify bay <?= $bay ?>"<?= $ugreenMissingDriver !== '' ? ' disabled' : '' ?>>Identify</button>
+            </div>
+          <?php endfor; ?>
+        </div>
+        <p>Identify flashes the bay LED quickly for 30 seconds to locate its drive. Normal indication resumes afterwards. Select a bay to show it in the preview.</p>
+      </form>
+      <?php endif; ?>
+      <form method="post" class="nas-front-form" data-group="<?= ugreen_pro_escape($ugreenTab) ?>">
         <input type="hidden" name="csrf_token" value="<?= ugreen_pro_escape((string)($var['csrf_token'] ?? '')) ?>">
         <input type="hidden" name="ugreen_pro_group" value="<?= ugreen_pro_escape($ugreenTab) ?>">
+        <input type="hidden" name="ugreen_pro_groups" value="">
         <?php foreach ($fields as $field):
             [$key, $label, $type, $help] = $field;
             $value = (string)($ugreenValues[$key] ?? '');
@@ -87,6 +156,12 @@ $tabDescriptions = [
                 $field[4] = ugreen_pro_brightness_options();
             }
             if ($key === 'NETWORK_INTERFACE') $field[4] = ugreen_pro_network_interface_options($value);
+            // After a rejected Apply the form shows the submitted values; settings.js
+            // compares edits with the saved value, so unsaved tabs stay marked.
+            $savedValue = (string)($ugreenSaved[$key] ?? '');
+            if ($type === 'select' && str_ends_with($key, '_BRIGHTNESS')) $savedValue = ugreen_pro_round_brightness($savedValue);
+            if ($type === 'color') [$savedValue, $value] = [strtolower($savedValue), strtolower($value)];
+            $savedAttribute = $savedValue !== $value ? ' data-saved-value="' . ugreen_pro_escape($savedValue) . '"' : '';
         ?>
           <?php if ($tabKey === 'advanced' && $key === 'DISK_ATA_PORTS'): ?>
             <section class="nas-collapsible" aria-labelledby="nas-mapping-title">
@@ -102,33 +177,37 @@ $tabDescriptions = [
                 <p>Confirm which ATA port belongs to each physical bay, then enter the ports in bay order below and select Apply. Detection alone does not confirm physical bay order. Enter 0 for any bay to leave disabled.</p>
                 <a href="https://github.com/EllipticSet/UGREEN-DXP4800Pro-LEDs#drive-bay-mapping" target="_blank" rel="noopener noreferrer">Read the drive-bay mapping guide <i class="fa fa-external-link" aria-hidden="true"></i></a>
               </div>
-          <?php elseif ($tabKey === 'advanced' && isset($categoryStarts[$key])): ?>
+          <?php elseif (isset($categoryStarts[$key])): ?>
             <h2 class="nas-settings-category"><?= ugreen_pro_escape($categoryStarts[$key]) ?></h2>
           <?php endif; ?>
-          <dl class="field"<?php if (in_array($key, $ugreenNightFields, true)): ?> data-night-field<?= $ugreenValues['NIGHT_MODE'] === '1' ? '' : ' hidden' ?><?php endif; ?>>
+          <dl class="field"<?php if (in_array($key, $ugreenNightFields, true)): ?> data-night-field<?= $ugreenValues['NIGHT_MODE'] === '1' ? '' : ' hidden' ?><?php endif; ?><?php if (isset($ugreenShowWhen[$key])): ?> data-show-when="<?= ugreen_pro_escape($ugreenShowWhen[$key]) ?>"<?php endif; ?>>
             <dt><button type="button" class="nas-help-toggle" id="ugreen-label-<?= ugreen_pro_escape($key) ?>" aria-controls="ugreen-help-<?= ugreen_pro_escape($key) ?>" aria-expanded="false"><?= ugreen_pro_escape($label) ?></button></dt>
             <dd>
             <?php if ($type === 'select'): ?>
-              <select id="ugreen-<?= ugreen_pro_escape($key) ?>" name="<?= ugreen_pro_escape($key) ?>" aria-labelledby="ugreen-label-<?= ugreen_pro_escape($key) ?>" aria-describedby="ugreen-help-<?= ugreen_pro_escape($key) ?>">
+              <select id="ugreen-<?= ugreen_pro_escape($key) ?>" name="<?= ugreen_pro_escape($key) ?>" aria-labelledby="ugreen-label-<?= ugreen_pro_escape($key) ?>" aria-describedby="ugreen-help-<?= ugreen_pro_escape($key) ?>"<?= $savedAttribute ?>>
                 <?php foreach ($field[4] as $optionValue => $optionLabel): ?>
                   <option value="<?= ugreen_pro_escape((string)$optionValue) ?>" <?= $value === (string)$optionValue ? 'selected' : '' ?>><?= ugreen_pro_escape($optionLabel) ?></option>
                 <?php endforeach; ?>
               </select>
             <?php else: ?>
               <input id="ugreen-<?= ugreen_pro_escape($key) ?>" name="<?= ugreen_pro_escape($key) ?>" aria-labelledby="ugreen-label-<?= ugreen_pro_escape($key) ?>" aria-describedby="ugreen-help-<?= ugreen_pro_escape($key) ?>"
-                     type="<?= ugreen_pro_escape($type) ?>" value="<?= ugreen_pro_escape($value) ?>"
+                     type="<?= ugreen_pro_escape($type) ?>" value="<?= ugreen_pro_escape($value) ?>"<?= $savedAttribute ?>
                      <?php if ($type === 'number'): ?>min="<?= ugreen_pro_escape((string)$field[4]) ?>" max="<?= ugreen_pro_escape((string)$field[5]) ?>" step="<?= ugreen_pro_escape((string)($field[6] ?? 1)) ?>"<?php endif; ?> required>
             <?php endif; ?>
             <?php if ($type === 'color'): ?>
               <span class="nas-color-feedback" role="status" hidden>Black and transparency are unsupported. Previous colour restored; use brightness 0 to turn the LED off.</span>
             <?php endif; ?>
-            <?php if (in_array($key, ['NETWORK_COLOR_OFFLINE', 'DISK_COLOR_FAILED'], true)): ?>
-              <div class="nas-led-test-row"><button type="button" class="nas-led-test" data-test-color="<?= $key ?>" aria-pressed="false" aria-label="Preview <?= ugreen_pro_escape($label) ?> in the front-panel preview for 5 seconds">PREVIEW (5s)</button></div>
-            <?php endif; ?>
             <?php if (isset($ugreenErrors[$key])): ?><span class="field-error"><?= ugreen_pro_escape($ugreenErrors[$key]) ?></span><?php endif; ?>
             </dd>
           </dl>
           <blockquote class="inline_help nas-inline-help" id="ugreen-help-<?= ugreen_pro_escape($key) ?>" style="display:none"><?= ugreen_pro_escape($help) ?></blockquote>
+          <?php if ($key === 'NIGHT_MODE'): ?>
+            <div class="nas-night-summary" data-night-summary hidden>
+              <p data-night-text></p>
+              <div class="nas-night-timeline" aria-hidden="true"><span class="nas-night-segment"></span><span class="nas-night-segment"></span><span class="nas-night-now"></span></div>
+              <div class="nas-night-ticks" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+            </div>
+          <?php endif; ?>
           <?php if ($tabKey === 'advanced' && $key === 'DISK_ATA_PORTS'): ?>
             </div>
             </section>
@@ -138,7 +217,7 @@ $tabDescriptions = [
         <div class="actions">
           <button type="submit" name="ugreen_pro_action" value="save">Apply</button>
           <button type="button" class="nas-front-done" onclick="location.href='/Settings'">Done</button>
-          <button type="submit" name="ugreen_pro_action" value="reset" formnovalidate onclick="return confirm('Restore defaults for this tab?')">Restore tab defaults</button>
+          <button type="submit" name="ugreen_pro_action" value="reset" formnovalidate onclick="return confirm('Restore defaults for this tab? Unsaved changes in other tabs are discarded.')">Restore tab defaults</button>
         </div>
       </form>
       <?php if ($tabKey === 'advanced'): ?>
@@ -157,28 +236,6 @@ $tabDescriptions = [
         <p>Restart monitor stops and starts the LED monitor with the saved settings. Download diagnostics saves a text report for support requests: plugin, Unraid and kernel versions, drive detection, current state, settings and the last 200 log lines. The report contains no drive serial numbers or MAC addresses.</p>
         </div>
       </section>
-      <?php elseif ($tabKey === 'power' || $tabKey === 'lan'): ?>
-      <section class="nas-live-section" aria-live="polite">
-        <strong>Current state</strong>
-        <p data-live="<?= $tabKey === 'power' ? 'monitor' : 'lan' ?>"><?= ugreen_pro_escape($ugreenLive[$tabKey === 'power' ? 'monitor' : 'lan']) ?></p>
-      </section>
-      <?php elseif ($tabKey === 'drives'): ?>
-      <form method="post" class="nas-live-section nas-identify">
-        <input type="hidden" name="csrf_token" value="<?= ugreen_pro_escape((string)($var['csrf_token'] ?? '')) ?>">
-        <input type="hidden" name="ugreen_pro_group" value="Drives LEDs">
-        <input type="hidden" name="ugreen_pro_action" value="identify">
-        <strong>Drive bays</strong>
-        <div class="nas-bays" aria-live="polite">
-          <?php for ($bay = 1; $bay <= 4; ++$bay): ?>
-            <div class="nas-bay">
-              <span class="nas-bay-name">Bay <?= $bay ?></span>
-              <span class="nas-bay-state" data-live="bay<?= $bay ?>"><?= ugreen_pro_escape($ugreenLive["bay$bay"]) ?></span>
-              <button type="submit" name="ugreen_pro_bay" value="<?= $bay ?>" aria-label="Identify bay <?= $bay ?>"<?= $ugreenMissingDriver !== '' ? ' disabled' : '' ?>>Identify</button>
-            </div>
-          <?php endfor; ?>
-        </div>
-        <p>Identify flashes the bay LED quickly for 30 seconds to locate its drive. Normal indication resumes afterwards.</p>
-      </form>
       <?php endif; ?>
     </div>
   </div>

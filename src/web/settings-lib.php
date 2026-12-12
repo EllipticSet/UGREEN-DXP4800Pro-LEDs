@@ -1,9 +1,12 @@
 <?php
 // SPDX-License-Identifier: MIT
 
+const UGREEN_PRO_SETTINGS_FILE = '/boot/config/plugins/UGREEN-DXP4800Pro-LEDs/settings.cfg';
+
 function ugreen_pro_defaults(): array
 {
     return [
+        'PREVIEW_LIVE_DEFAULT' => '1',
         'BRIGHTNESS_MODE' => 'percent',
         'NIGHT_MODE' => '0',
         'NIGHT_START' => '23:00',
@@ -144,6 +147,8 @@ function ugreen_pro_validate(array $input): array
             if (!in_array($value, ['https', 'gateway', 'none'], true)) {
                 $errors[$key] = 'Choose a connectivity method.';
             }
+        } elseif ($key === 'PREVIEW_LIVE_DEFAULT') {
+            if (!in_array($value, ['0', '1'], true)) $errors[$key] = 'Choose whether LED Settings opens with Live state.';
         } elseif ($key === 'NIGHT_MODE') {
             if (!in_array($value, ['0', '1'], true)) $errors[$key] = 'Choose whether night mode is enabled.';
         } elseif ($key === 'NIGHT_KEEP_WARNINGS') {
