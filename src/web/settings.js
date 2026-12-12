@@ -760,11 +760,7 @@
         button.classList.toggle('is-current', current);
         if (current) button.setAttribute('aria-current', 'true'); else button.removeAttribute('aria-current');
       });
-      if (outline) {
-        outline.className = `nas-led-outline nas-led-outline-${view.tab}`;
-        outline.hidden = view.tab === 'advanced';
-      }
-      figure.classList.toggle('is-compact', view.tab === 'advanced');
+      if (outline) outline.className = `nas-led-outline nas-led-outline-${view.tab}`;
       modeButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === view.mode)));
       hotspots.forEach(button => {
         const current = button.dataset.tab === view.tab && (!button.dataset.bay || view.tab !== 'drives' || Number(button.dataset.bay) === view.bay);
@@ -832,9 +828,12 @@
     function follow() {
       const panel = panels.find(visible);
       if (!panel) return;
+      // Advanced Settings has no LEDs of its own: the figure stays hidden there.
+      const shown = panel.dataset.ledTab !== 'advanced';
       const layout = panel.querySelector('.nas-front-layout');
-      if (layout && figure.parentElement !== layout) layout.insertBefore(figure, layout.firstChild);
-      panels.forEach(item => item.querySelector('.nas-front-layout')?.classList.toggle('has-shared-figure', item === panel));
+      if (shown && layout && figure.parentElement !== layout) layout.insertBefore(figure, layout.firstChild);
+      figure.hidden = !shown;
+      panels.forEach(item => item.querySelector('.nas-front-layout')?.classList.toggle('has-shared-figure', shown && item === panel));
       preview.setTab(panel.dataset.ledTab);
     }
     // Keep the sticky figure below Unraid's top bars. Unraid fixes its menu

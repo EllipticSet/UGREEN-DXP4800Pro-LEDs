@@ -36,6 +36,8 @@ vm.runInNewContext(fs.readFileSync('src/web/settings.js', 'utf8'), context);
   assert.match(css, /button\.nas-hot\[type=button\]\.nas-hot-power[^{]*\{ top: 86\.42%; height: 4\.05%; border-radius: 11% \/ 24%; \}/);
   assert.match(css, /\.nas-led-outline-power \{ left: 14\.93%; top: 88\.44%; width: 9\.45%; height: 4\.87%;/);
   assert.match(css, /\.nas-bay-badge \{ position: absolute; z-index: 2; bottom: 42\.4%;/);
+  assert.match(css, /\.nas-front-figure\[hidden\] \{ display: none !important; \}/);
+  assert.match(source, /const shown = panel\.dataset\.ledTab !== 'advanced';[\s\S]*figure\.hidden = !shown;/);
   // Only the power button, the LAN LED and the four bays are hotspots; the drive LEDs are not.
   assert.doesNotMatch(source, /Drive bay \$\{index \+ 1\} LED`, 'nas-hot-led'/);
   assert.match(source, /\[8\.01, 29\.66, 51\.3, 72\.95\]\.map\(\(left, index\) => \['drives', `Bay \$\{index \+ 1\}`, 'nas-hot-bay'/);
