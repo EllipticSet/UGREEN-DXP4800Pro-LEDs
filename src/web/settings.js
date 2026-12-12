@@ -75,6 +75,9 @@
   if (!mode || mode.dataset.initialized) return;
   mode.dataset.initialized = 'true';
   const toggle = (row, visible) => {
+    // An invalid value stays visible: the browser cannot point to a hidden field and would block Apply silently.
+    const field = row.querySelector?.('input, select');
+    if (!visible && field && field.validity && !field.validity.valid) visible = true;
     row.hidden = !visible;
     const help = row.nextElementSibling;
     if (help && help.matches('blockquote.inline_help')) help.hidden = !visible;
@@ -238,6 +241,8 @@
     bar.querySelector('.nas-apply-text').textContent = dirty.length ?
       `Unsaved changes in ${dirty.map(form => form.dataset.group).join(', ')}.` : '';
     document.body.classList.toggle('nas-apply-open', !!dirty.length);
+    // The bar offers Apply only while it lists unsaved changes, not while it shows a result.
+    document.body.classList.toggle('nas-apply-pending', !!dirty.length);
   }
   // The outcome of Apply or Restore tab defaults appears in the bar; successes
   // close after a few seconds, errors stay until closed or the next edit.
@@ -248,6 +253,7 @@
     bar.querySelector('.nas-apply-text').textContent = notice.querySelector('span')?.textContent || '';
     bar.hidden = false;
     document.body.classList.add('nas-apply-open');
+    document.body.classList.remove('nas-apply-pending');
     if (success) {
       notice.hidden = true;
       resultTimer = setTimeout(() => { endResult(); update(); }, 5000);
@@ -259,7 +265,7 @@
     bar.classList.remove('is-result', 'is-success', 'is-error');
     bar.setAttribute('role', 'region');
     bar.hidden = true;
-    document.body.classList.remove('nas-apply-open');
+    document.body.classList.remove('nas-apply-open', 'nas-apply-pending');
   }
   function discard() {
     forms.forEach(form => fieldsOf(form).forEach(field => {

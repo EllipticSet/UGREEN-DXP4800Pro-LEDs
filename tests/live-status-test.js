@@ -36,7 +36,11 @@ vm.runInNewContext(fs.readFileSync('src/web/settings.js', 'utf8'), context);
   assert.match(css, /button\.nas-hot\[type=button\]\.nas-hot-power[^{]*\{ top: 86\.42%; height: 4\.05%; border-radius: 11% \/ 24%; \}/);
   assert.match(css, /\.nas-led-outline-power \{ left: 14\.93%; top: 88\.44%; width: 9\.45%; height: 4\.87%;/);
   assert.match(css, /\.nas-bay-badge \{ position: absolute; z-index: 2; bottom: 42\.4%;/);
-  assert.match(css, /body\.nas-apply-open \.nas-front-settings \.actions button\[value=save\] \{ display: none; \}/);
+  assert.match(css, /body\.nas-apply-pending \.nas-front-settings \.actions button\[value=save\] \{ display: none; \}/);
+  assert.match(source, /classList\.toggle\('nas-apply-pending', !!dirty\.length\)/);
+  assert.match(source, /classList\.remove\('nas-apply-pending'\)/);
+  // A hidden field with an invalid value would block Apply without any message.
+  assert.match(source, /if \(!visible && field && field\.validity && !field\.validity\.valid\) visible = true;/);
   assert.match(css, /\.field input\[type=number\] \{ max-width: 160px; \}/);
   assert.match(css, /\.nas-front-figure\[data-saved\] \.nas-front-image \{ max-width: max\(200px, calc\(100vh - var\(--nas-sticky-top, 16px\) - 240px\)\);/);
   assert.match(css, /\.nas-front-figure\[hidden\] \{ display: none !important; \}/);
