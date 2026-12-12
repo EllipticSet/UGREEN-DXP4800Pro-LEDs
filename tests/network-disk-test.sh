@@ -184,6 +184,9 @@ set +e; out=$(request_network_check); rc=$?; set -e
 printf 'mode=down\n' > "$status_dir/network"
 set +e; out=$(request_network_check); rc=$?; set -e
 [[ $rc == 4 && $out == *'No network link'* && ! -e $check_file ]]
+rm -f -- "$status_dir/network"
+set +e; out=$(request_network_check); rc=$?; set -e
+[[ $rc == 5 && $out == *'starting'* && ! -e $check_file ]]
 printf 'mode=online\n' > "$status_dir/network"
 # The request ID comes back in the status only with the check that answered it.
 id=$(request_network_check | sed -n 's/^request=//p')

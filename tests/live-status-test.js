@@ -28,7 +28,7 @@ vm.runInNewContext(fs.readFileSync('src/web/settings.js', 'utf8'), context);
   assert.match(fs.readFileSync('src/web/check.php', 'utf8'), /'request' => \$request\]/);
   // A refused check names its reason instead of waiting for a result.
   assert.match(source, /\}\[reply\?\.reason\] \|\| 'Check not started: the LED monitor is not running\.'/);
-  assert.match(fs.readFileSync('src/web/check.php', 'utf8'), /'reason' => \[0 => '', 3 => 'off', 4 => 'down'\]\[\$status\] \?\? 'stopped'/);
+  assert.match(fs.readFileSync('src/web/check.php', 'utf8'), /'reason' => \[0 => '', 3 => 'off', 4 => 'down', 5 => 'starting'\]\[\$status\] \?\? 'stopped'/);
   assert.doesNotMatch(source, /new FormData\(/);
   assert.match(source, /controller\?\.abort\(\), 10000/);
   // Phone-sized screens use the LED strip, which mirrors the six image markers.

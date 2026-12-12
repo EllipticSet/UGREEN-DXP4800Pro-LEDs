@@ -253,14 +253,17 @@ network_status() {
 }
 
 # Check now: ask the running monitor for a connectivity check at its next cycle.
-# No check runs while the LAN LED is off (brightness 0) or without a link, so
-# those requests are refused instead of waiting for a result that never comes.
+# A check runs only while the LAN LED shows online or offline; while it is off
+# (brightness 0), without a link or before the first network status after
+# startup, requests are refused instead of waiting for a result that never comes.
 request_network_check() {
   local mode
   mode=$(sed -n 's/^mode=//p' "$status_dir/network" 2>/dev/null || true)
   case $mode in
     off) echo 'The LAN LED is off (brightness 0); no connectivity check runs.'; return 3 ;;
     down) echo 'No network link; the connectivity check runs when the link returns.'; return 4 ;;
+    online|offline) ;;
+    *) echo 'The LED monitor is starting; try again in a few seconds.'; return 5 ;;
   esac
   # The request ID returns in the network status once the forced check has run,
   # so LED Settings reports that check and not an earlier scheduled one.

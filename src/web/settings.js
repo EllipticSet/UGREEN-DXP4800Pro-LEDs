@@ -478,7 +478,8 @@
           const reply = response.ok ? await response.json() : null;
           if (!reply?.ok) {
             done({ off: 'Check not started: the LAN LED is off (brightness 0), so no connectivity check runs.',
-              down: 'Check not started: no network link. The check runs when the link returns.' }[reply?.reason] || 'Check not started: the LED monitor is not running.');
+              down: 'Check not started: no network link. The check runs when the link returns.',
+              starting: 'Check not started: the LED monitor is starting. Try again in a few seconds.' }[reply?.reason] || 'Check not started: the LED monitor is not running.');
             return;
           }
           pendingCheck = { request: String(reply.request || ''), done };
