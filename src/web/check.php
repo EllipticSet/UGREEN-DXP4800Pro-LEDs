@@ -13,4 +13,5 @@ if (!function_exists('csrf_terminate')) {
 exec('/usr/local/sbin/ugreen-pro-leds check-network 2>&1', $output, $status);
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
-echo json_encode(['ok' => $status === 0]);
+// Exit status 3: LAN LED off (brightness 0); 4: no link; other failures: monitor not running.
+echo json_encode(['ok' => $status === 0, 'reason' => [0 => '', 3 => 'off', 4 => 'down'][$status] ?? 'stopped']);

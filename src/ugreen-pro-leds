@@ -252,6 +252,20 @@ network_status() {
   last_network_status=$status
 }
 
+# Check now: ask the running monitor for a connectivity check at its next cycle.
+# No check runs while the LAN LED is off (brightness 0) or without a link, so
+# those requests are refused instead of waiting for a result that never comes.
+request_network_check() {
+  local mode
+  mode=$(sed -n 's/^mode=//p' "$status_dir/network" 2>/dev/null || true)
+  case $mode in
+    off) echo 'The LAN LED is off (brightness 0); no connectivity check runs.'; return 3 ;;
+    down) echo 'No network link; the connectivity check runs when the link returns.'; return 4 ;;
+  esac
+  : > "$check_file"
+  echo 'Connectivity check requested.'
+}
+
 configure_network() {
   local iface carrier color mode level warning=1 problem=''
   if night_active; then night=1; else night=0; fi
@@ -807,8 +821,7 @@ case ${1:-} in
     ;;
   check-network)
     running_pid >/dev/null && [[ -f $ready_file ]] || fail 'LED monitor is not running.'
-    : > "$check_file"
-    echo 'Connectivity check requested.'
+    request_network_check
     ;;
   detect)
     printf 'Model: '; cat /sys/class/dmi/id/product_name

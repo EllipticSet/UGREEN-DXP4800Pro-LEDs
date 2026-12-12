@@ -177,6 +177,17 @@ configure_network >/dev/null
 : > "$check_file"
 configure_network >/dev/null
 [[ $connectivity_calls == $((calls_before + 1)) && ! -e $check_file ]]
+# Check now is refused while no check can run: LAN LED off or no link.
+printf 'mode=off\n' > "$status_dir/network"
+set +e; out=$(request_network_check); rc=$?; set -e
+[[ $rc == 3 && $out == *'brightness 0'* && ! -e $check_file ]]
+printf 'mode=down\n' > "$status_dir/network"
+set +e; out=$(request_network_check); rc=$?; set -e
+[[ $rc == 4 && $out == *'No network link'* && ! -e $check_file ]]
+printf 'mode=online\n' > "$status_dir/network"
+request_network_check >/dev/null && [[ -e $check_file ]]
+rm -f -- "$check_file"
+last_network_status=''
 night_active() { return 1; }
 reachable=1 next_connectivity_check=0
 configure_network >/dev/null

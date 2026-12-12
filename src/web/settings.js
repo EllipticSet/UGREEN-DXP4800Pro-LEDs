@@ -475,7 +475,11 @@
           const abort = setTimeout(() => controller?.abort(), 10000);
           const response = await fetch('/plugins/UGREEN-DXP4800Pro-LEDs/check.php', { method: 'POST', body, credentials: 'same-origin', signal: controller?.signal }).finally(() => clearTimeout(abort));
           const reply = response.ok ? await response.json() : null;
-          if (!reply?.ok) { done('Check not started: the LED monitor is not running.'); return; }
+          if (!reply?.ok) {
+            done({ off: 'Check not started: the LAN LED is off (brightness 0), so no connectivity check runs.',
+              down: 'Check not started: no network link. The check runs when the link returns.' }[reply?.reason] || 'Check not started: the LED monitor is not running.');
+            return;
+          }
           pendingCheck = { before: last?.state?.network?.checked || 0, done };
           timer = setTimeout(() => done('No result yet; the LED shows the next check.'), 20000);
           window.ugreenRefreshLive?.();
