@@ -5,11 +5,11 @@
 - Replace the PREVIEW (5s) buttons with automatic previews: editing the Internet unavailable or SMART failure colour, standby breathing, the activity style or pulse, or a night mode setting shows that indication in the preview for 5 seconds. Animations use the monitor timings and pause when the system requests reduced motion.
 - Show the preview brightness in proportion to the configured level.
 - Redesign the tabs: colour swatches with a colour picker, brightness sliders, and buttons for options with two or three choices. Settings are grouped into sections on every tab.
-- Show the current state in every tab: LED monitor, night mode and LED driver on Power LED; link speed, interface, Internet availability and last check on LAN LED.
+- Show the current state above the settings: LED monitor, night mode and LED driver on Power LED; link speed, interface, Internet availability and last check on LAN LED.
 - Add Check now to the LAN LED tab to run a connectivity check immediately.
 - Show one card per drive bay in the Drives LEDs tab with the Unraid role, state, ATA port, drive and Identify button.
 - Show a night mode summary with the next start or end and a 24-hour timeline. HTTPS endpoints and the check interval are shown only for the connectivity methods that use them.
-- Save the changes of all tabs with one Apply. Tabs with unsaved changes are marked, an Apply bar offers Apply and Discard and then shows the result, and leaving the page with unsaved changes asks for confirmation.
+- Save the changes of all tabs with one Apply. Tabs with unsaved changes are marked, an Apply bar offers Apply and Discard in place of the tab button and then shows the result, and leaving the page with unsaved changes asks for confirmation.
 - Show a compact strip of the six LEDs instead of the front-panel image on phone-sized screens. It stays at the top while scrolling, follows the preview or live state and opens the tab of a selected LED. The Apply bar and the strip use the colours of the active Unraid theme, and the preview controls keep their look in the Azure and Gray themes.
 
 ###1.7.0

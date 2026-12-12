@@ -1,6 +1,8 @@
 <?php
 // SPDX-License-Identifier: MIT
 
+const UGREEN_PRO_SETTINGS_FILE = '/boot/config/plugins/UGREEN-DXP4800Pro-LEDs/settings.cfg';
+
 function ugreen_pro_defaults(): array
 {
     return [

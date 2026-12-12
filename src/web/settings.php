@@ -19,7 +19,7 @@ $ugreenLive = $ugreenLiveStatus === null ? [] : ugreen_pro_live_labels($ugreenLi
 $ugreenPreviewKeys = ['POWER_COLOR', 'POWER_BRIGHTNESS', 'NETWORK_COLOR_ONLINE', 'NETWORK_COLOR_OFFLINE', 'NETWORK_BRIGHTNESS',
     'DISK_COLOR', 'DISK_COLOR_FAILED', 'DISK_BRIGHTNESS', 'DISK_STANDBY_BREATHING', 'DISK_ACTIVITY_STYLE', 'DISK_PULSE_MS',
     'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_START', 'NIGHT_END', 'NIGHT_BRIGHTNESS', 'NIGHT_KEEP_WARNINGS', 'CONNECTIVITY_METHOD'];
-$ugreenSaved = ugreen_pro_read_settings('/boot/config/plugins/UGREEN-DXP4800Pro-LEDs/settings.cfg');
+$ugreenSaved = ugreen_pro_read_settings(UGREEN_PRO_SETTINGS_FILE);
 $ugreenPreviewSaved = array_intersect_key($ugreenSaved, array_flip($ugreenPreviewKeys));
 $ugreenState = $ugreenLiveStatus === null ? null : ugreen_pro_live_state($ugreenLiveStatus);
 // Short bay states for the bay cards; settings.js keeps them current.
@@ -96,7 +96,16 @@ $tabDescriptions = [
           <button type="button" class="nas-feedback-close" aria-label="Dismiss message">&times;</button>
         </div>
       <?php endif; ?>
-      <?php if ($tabKey === 'lan'): ?>
+      <?php if ($tabKey === 'power'): ?>
+      <section class="nas-live-section nas-state" aria-live="polite" aria-labelledby="nas-power-state-title">
+        <h2 class="nas-settings-category" id="nas-power-state-title">Current state</h2>
+        <div class="nas-state-grid">
+          <div><span class="nas-state-key">LED monitor</span><span class="nas-state-value" data-live="monitor"><?= ugreen_pro_escape($ugreenLive['monitor']) ?></span></div>
+          <div><span class="nas-state-key">Night mode</span><span class="nas-state-value" data-state="night"><?= $ugreenSaved['NIGHT_MODE'] === '1' ? (($ugreenState['night'] ?? false) ? 'Active' : 'Inactive') : 'Disabled' ?></span></div>
+          <div><span class="nas-state-key">LED driver</span><span class="nas-state-value"><?= ugreen_pro_escape($ugreenMissingDriver !== '' ? 'Missing for kernel ' . $ugreenMissingDriver : 'led-ugreen, kernel ' . php_uname('r')) ?></span></div>
+        </div>
+      </section>
+      <?php elseif ($tabKey === 'lan'): ?>
       <section class="nas-live-section nas-state" aria-live="polite" aria-labelledby="nas-lan-state-title">
         <h2 class="nas-settings-category" id="nas-lan-state-title">Current state</h2>
         <div class="nas-state-grid">
@@ -225,15 +234,6 @@ $tabDescriptions = [
           <button type="submit" formaction="/plugins/UGREEN-DXP4800Pro-LEDs/diagnostics.php">Download diagnostics</button>
         </form>
         <p>Restart monitor stops and starts the LED monitor with the saved settings. Download diagnostics saves a text report for support requests: plugin, Unraid and kernel versions, drive detection, current state, settings and the last 200 log lines. The report contains no drive serial numbers or MAC addresses.</p>
-        </div>
-      </section>
-      <?php elseif ($tabKey === 'power'): ?>
-      <section class="nas-live-section nas-state" aria-live="polite" aria-labelledby="nas-power-state-title">
-        <h2 class="nas-settings-category" id="nas-power-state-title">Current state</h2>
-        <div class="nas-state-grid">
-          <div><span class="nas-state-key">LED monitor</span><span class="nas-state-value" data-live="monitor"><?= ugreen_pro_escape($ugreenLive['monitor']) ?></span></div>
-          <div><span class="nas-state-key">Night mode</span><span class="nas-state-value" data-state="night"><?= $ugreenSaved['NIGHT_MODE'] === '1' ? (($ugreenState['night'] ?? false) ? 'Active' : 'Inactive') : 'Disabled' ?></span></div>
-          <div><span class="nas-state-key">LED driver</span><span class="nas-state-value"><?= ugreen_pro_escape($ugreenMissingDriver !== '' ? 'Missing for kernel ' . $ugreenMissingDriver : 'led-ugreen, kernel ' . php_uname('r')) ?></span></div>
         </div>
       </section>
       <?php endif; ?>

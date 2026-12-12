@@ -177,7 +177,7 @@ function ugreen_pro_settings_state(): array
     static $state = null;
     if ($state !== null) return $state;
     $ugreenGroups = ugreen_pro_groups();
-    $ugreenSettingsPath = '/boot/config/plugins/UGREEN-DXP4800Pro-LEDs/settings.cfg';
+    $ugreenSettingsPath = UGREEN_PRO_SETTINGS_FILE;
     $ugreenValues = ugreen_pro_read_settings($ugreenSettingsPath);
     $ugreenErrors = [];
     $ugreenNotice = '';

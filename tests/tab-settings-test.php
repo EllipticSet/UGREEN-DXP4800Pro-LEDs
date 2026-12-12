@@ -41,6 +41,8 @@ check(substr_count($html, 'class="nas-bay" data-bay=') === 4, 'Bay rows must be 
 check(substr_count($html, '<form ') === 6, 'Native tab rendering failed.');
 check(substr_count($html, 'class="nas-live-section nas-identify"') === 1 && substr_count($html, 'name="ugreen_pro_bay"') === 4, 'Drives tab must offer four identify buttons.');
 check(substr_count($html, 'class="nas-live-section nas-state"') === 2 && substr_count($html, 'data-live="monitor"') === 1 && substr_count($html, 'data-live="lan"') === 1, 'Power and LAN tabs must show their current state.');
+$powerHtml = explode('<div class="nas-front-settings" data-led-tab="lan">', explode('<div class="nas-front-settings" data-led-tab="power">', $html)[1])[0];
+check(strpos($powerHtml, 'id="nas-power-state-title"') < strpos($powerHtml, 'class="nas-front-form"'), 'Power LED current state must precede the settings.');
 check(substr_count($html, 'class="nas-check-now"') === 1 && str_contains($html, 'data-csrf="preview-token"'), 'LAN LED must offer Check now with the page token.');
 check(substr_count($html, 'data-show-when="CONNECTIVITY_METHOD=https"') === 2 && substr_count($html, 'data-show-when="CONNECTIVITY_METHOD=https,gateway"') === 1, 'Connectivity fields must declare when they apply.');
 check(substr_count($html, 'data-night-summary') === 1, 'Advanced Settings must show the night summary.');

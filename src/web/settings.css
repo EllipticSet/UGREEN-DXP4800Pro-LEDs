@@ -91,6 +91,8 @@
 .nas-front-settings .nas-front-layout-advanced { grid-template-columns: minmax(0, 800px); justify-content: center; }
 .nas-front-settings .field { grid-template-columns: minmax(180px, 260px) minmax(0, 400px); justify-content: center; }
 .nas-front-settings .field input:not([type=color]), .nas-front-settings .field select { max-width: 400px; }
+/* Numbers need only a few digits; the label names the unit. */
+.nas-front-settings .field input[type=number] { max-width: 160px; }
 .nas-front-settings .nas-settings-category { font-size: 1.15em; margin: 30px 0 16px; padding-bottom: 10px; border-bottom: 1px solid #8885; color: inherit; }
 /* Override native button hover gradients only for labels and close controls. */
 .nas-front-settings button.nas-help-toggle[type=button],
@@ -143,6 +145,8 @@
 /* Unraid tab panels scroll on their own (overflow: auto), which disables sticky positioning. */
 [role="tabpanel"]:has(.nas-front-settings) { overflow: visible !important; }
 .nas-front-settings .nas-front-figure[data-saved] { position: sticky; top: var(--nas-sticky-top, 16px); z-index: 3; }
+/* On short windows the sticky image shrinks so that it stays above the Apply bar and a fixed footer. */
+.nas-front-settings .nas-front-figure[data-saved] .nas-front-image { max-width: max(200px, calc(100vh - var(--nas-sticky-top, 16px) - 240px)); margin-inline: auto; }
 .nas-front-settings .nas-front-figure[hidden] { display: none !important; }
 .nas-front-settings .nas-preview-mode { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 12px; border: 1px solid #8886; border-radius: 4px; overflow: hidden; }
 .nas-front-settings .nas-preview-mode button[type=button], .nas-front-settings .nas-preview-mode button[type=button]:hover, .nas-front-settings .nas-preview-mode button[type=button]:focus, .nas-front-settings .nas-preview-mode button[type=button]:active { all: unset; box-sizing: border-box; padding: 6px 8px; text-align: center; cursor: pointer; font-size: .92em; opacity: .75; }
@@ -182,6 +186,7 @@
 }
 @media (max-width: 1100px) {
   .nas-front-settings .nas-front-figure[data-saved] { position: static; }
+  .nas-front-settings .nas-front-figure[data-saved] .nas-front-image { max-width: none; }
 }
 
 /* Current state (Power, LAN) and bay cards (Drives). */
@@ -266,6 +271,8 @@
 .nas-apply-bar.is-error { border-color: #e5484d; }
 .nas-apply-bar.is-error .nas-apply-text::before { content: "!"; color: #e5484d; }
 body.nas-apply-open { padding-bottom: 72px; }
+/* While the bar is shown its Apply replaces the tab button; without changes the tab button re-applies the saved settings. */
+body.nas-apply-open .nas-front-settings .actions button[value=save] { display: none; }
 [role="tab"].nas-tab-dirty::after,
 [role="tab"].nas-tab-error::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #ff8c28; vertical-align: middle; }
 [role="tab"].nas-tab-error::after { background: #e5484d; }
