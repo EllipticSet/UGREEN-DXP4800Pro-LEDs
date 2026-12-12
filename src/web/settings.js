@@ -96,7 +96,7 @@
   if (typeof window === 'undefined' || window.ugreenControls) return;
   window.ugreenControls = true;
   const SWATCHES = ['#ffffff', '#3ba8ff', '#22c55e', '#ffa500', '#ff0000', '#a855f7'];
-  const SEGMENTED = ['DISK_STANDBY_BREATHING', 'DISK_SECTOR_WARNINGS', 'DISK_ACTIVITY_STYLE', 'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_KEEP_WARNINGS'];
+  const SEGMENTED = ['PREVIEW_LIVE_DEFAULT', 'DISK_STANDBY_BREATHING', 'DISK_SECTOR_WARNINGS', 'DISK_ACTIVITY_STYLE', 'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_KEEP_WARNINGS'];
   const fire = field => ['input', 'change'].forEach(type => field.dispatchEvent(new Event(type, { bubbles: true })));
   const make = (tag, className, text) => {
     const element = document.createElement(tag);
@@ -619,9 +619,9 @@
     let live = null;
     try { live = JSON.parse(figure.dataset.liveState || 'null'); } catch (error) { live = null; }
     const motion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
-    let storedMode = 'preview';
-    try { storedMode = window.localStorage?.getItem('ugreen-pro-preview-mode') === 'live' ? 'live' : 'preview'; } catch (error) { /* Private mode */ }
-    const view = { tab: fixedTab || figure.closest('.nas-front-settings')?.dataset.ledTab || 'power', mode: storedMode, scenario: '', bay: 1, live };
+    // Live state by default (Advanced Settings) decides the view when the page opens.
+    const startMode = figure.dataset.startMode === 'preview' ? 'preview' : 'live';
+    const view = { tab: fixedTab || figure.closest('.nas-front-settings')?.dataset.ledTab || 'power', mode: startMode, scenario: '', bay: 1, live };
     view.scenario = BASE[view.tab];
 
     const make = (tag, className, text) => {
@@ -634,11 +634,11 @@
     const modes = make('div', 'nas-preview-mode');
     modes.setAttribute('role', 'group');
     modes.setAttribute('aria-label', 'Preview source');
-    const modeButtons = [['preview', 'Settings preview'], ['live', 'Live state']].map(([value, label]) => {
+    const modeButtons = [['live', 'Live state'], ['preview', 'Settings preview']].map(([value, label]) => {
       const button = make('button', '', label);
       button.type = 'button';
       button.dataset.mode = value;
-      button.addEventListener('click', () => { view.mode = value; try { window.localStorage?.setItem('ugreen-pro-preview-mode', value); } catch (error) { /* Private mode */ } render(); });
+      button.addEventListener('click', () => { view.mode = value; render(); });
       modes.appendChild(button);
       return button;
     });
@@ -795,6 +795,8 @@
     };
     ['input', 'change'].forEach(type => document.addEventListener(type, event => {
       if (!event.target.closest?.('.nas-front-settings')) return;
+      // Live state cannot show unsaved values: an edit switches to Settings preview.
+      if (event.target.name && event.target.form?.classList.contains('nas-front-form') && event.target.name !== 'PREVIEW_LIVE_DEFAULT') view.mode = 'preview';
       if (event.target.name) showScenario(event.target);
       render();
     }));

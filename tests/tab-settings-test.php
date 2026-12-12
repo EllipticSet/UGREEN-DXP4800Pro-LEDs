@@ -70,9 +70,9 @@ check(!str_contains($html, '<label for='), 'Setting labels must not activate col
 check(!str_contains($html, '<span>UGREEN DXP4800 Pro</span>'), 'Old image caption remains.');
 
 $advancedHtml = explode('<div class="nas-front-settings" data-led-tab="advanced">', $html)[1];
-check(substr_count($advancedHtml, 'class="nas-settings-category"') === 6, 'Advanced settings categories are missing.');
+check(substr_count($advancedHtml, 'class="nas-settings-category"') === 7, 'Advanced settings categories are missing.');
 check(substr_count($html, '>Colours</h2>') === 2 && substr_count($html, '>Interface</h2>') === 1 && substr_count($html, '>Behaviour</h2>') === 1, 'LAN and Drives sections are missing.');
-$order = array_map(fn($text) => strpos($advancedHtml, $text), ['>Brightness</h2>', '>Night mode</h2>', 'name="NIGHT_MODE"', 'data-night-summary', '>Connectivity</h2>',
+$order = array_map(fn($text) => strpos($advancedHtml, $text), ['>Preview</h2>', 'name="PREVIEW_LIVE_DEFAULT"', '>Brightness</h2>', '>Night mode</h2>', 'name="NIGHT_MODE"', 'data-night-summary', '>Connectivity</h2>',
     '>Optional drive-bay mapping (advanced users)</h2>', 'name="DISK_ATA_PORTS"', '>Monitoring</h2>', 'name="DISK_STATUS_INTERVAL"',
     '>Troubleshooting</h2>', 'value="restart">Restart monitor</button>', 'formaction="/plugins/UGREEN-DXP4800Pro-LEDs/diagnostics.php">Download diagnostics</button>']);
 check(!in_array(false, $order, true) && $order === array_values(array_unique($order)) && $order == array_values(array_sort_copy($order)), 'Advanced Settings sections are out of order.');
@@ -236,4 +236,12 @@ $source = file_get_contents(__DIR__ . '/../src/web/settings.js');
 check(str_contains($source, 'field.dataset.savedValue ?? field.value'), 'The unsaved-changes check must start from the saved values.');
 check(str_contains($source, 'others.find(other => !other.checkValidity())'), 'Apply must check the other edited tabs before sending them.');
 check(str_contains($source, "invalid.querySelector(':invalid')?.scrollIntoView?.({ block: 'center' })"), 'The invalid field must not stay under the Apply bar.');
+// Live state by default: saved in Advanced Settings, read by the preview, no monitor restart when saved alone.
+check(ugreen_pro_defaults()['PREVIEW_LIVE_DEFAULT'] === '1' && ugreen_pro_page_only_keys() === ['PREVIEW_LIVE_DEFAULT'], 'Live state must be the default view and need no monitor restart.');
+$preview = ugreen_pro_defaults(); $preview['PREVIEW_LIVE_DEFAULT'] = '2';
+check(isset(ugreen_pro_validate($preview)[1]['PREVIEW_LIVE_DEFAULT']), 'Invalid default view accepted.');
+check(substr_count($html, 'data-start-mode="live"') === 3, 'The preview must open with the configured view.');
+check(str_contains($source, "[['live', 'Live state'], ['preview', 'Settings preview']]") && !str_contains($source, 'localStorage'), 'Live state comes first and the setting replaces the remembered view.');
+check(str_contains($source, "event.target.name !== 'PREVIEW_LIVE_DEFAULT') view.mode = 'preview'"), 'An edit must switch to Settings preview.');
+check(str_contains(file_get_contents(__DIR__ . '/../src/web/settings-controller.php'), '!array_diff($changed, ugreen_pro_page_only_keys())'), 'Saving only page settings must skip the monitor restart.');
 echo "One Apply saves several tabs in page order and rejects unknown tabs.\n";

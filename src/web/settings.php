@@ -27,6 +27,7 @@ $ugreenBayPills = ['active' => ['Active', 'ok'], 'standby' => ['Standby', 'muted
     'empty' => ['Empty', 'muted'], 'disabled' => ['Disabled', 'muted'], 'identify' => ['Identifying', 'warn'], 'starting' => ['Starting', 'muted']];
 $ugreenCsrf = (string)($var['csrf_token'] ?? '');
 $categoryStarts = [
+    'PREVIEW_LIVE_DEFAULT' => 'Preview',
     'BRIGHTNESS_MODE' => 'Brightness',
     'NIGHT_MODE' => 'Night mode',
     'CONNECTIVITY_METHOD' => 'Connectivity',
@@ -71,7 +72,7 @@ $tabDescriptions = [
   <?php endif; ?>
   <div class="nas-front-layout <?= $tabKey === 'advanced' ? 'nas-front-layout-advanced' : '' ?>">
     <?php if ($tabKey !== 'advanced'): ?>
-    <figure class="nas-front-figure" aria-label="Front-panel preview" data-saved="<?= ugreen_pro_escape(json_encode($ugreenPreviewSaved, JSON_UNESCAPED_SLASHES)) ?>" data-live-state="<?= ugreen_pro_escape(json_encode($ugreenState, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?>">
+    <figure class="nas-front-figure" aria-label="Front-panel preview" data-start-mode="<?= $ugreenSaved['PREVIEW_LIVE_DEFAULT'] === '0' ? 'preview' : 'live' ?>" data-saved="<?= ugreen_pro_escape(json_encode($ugreenPreviewSaved, JSON_UNESCAPED_SLASHES)) ?>" data-live-state="<?= ugreen_pro_escape(json_encode($ugreenState, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?>">
       <div class="nas-front-image">
         <img src="/plugins/UGREEN-DXP4800Pro-LEDs/images/nas-front.png?v=<?= substr(hash_file('sha256', __DIR__ . '/images/nas-front.png'), 0, 12) ?>" alt="UGREEN DXP4800 Pro front panel with Power, LAN and four drive LEDs" width="730" height="729">
         <?php foreach (['power', 'lan', 'disk1', 'disk2', 'disk3', 'disk4'] as $led):

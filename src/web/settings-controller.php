@@ -231,6 +231,7 @@ function ugreen_pro_settings_state(): array
             $ugreenNoticeClass = 'error';
             return $state = compact('ugreenValues', 'ugreenErrors', 'ugreenNotice', 'ugreenNoticeClass');
         }
+        $savedValues = $ugreenValues;
         $candidate = $ugreenValues;
         foreach ($saveGroups as $saveGroup) $candidate = ugreen_pro_tab_candidate($candidate, $_POST, $saveGroup, $action === 'reset');
         [$ugreenValues, $ugreenErrors] = ugreen_pro_validate($candidate);
@@ -248,6 +249,10 @@ function ugreen_pro_settings_state(): array
                 // No monitor can run; keep the settings for the plugin update that adds the driver.
                 $ugreenNotice = ($action === 'reset' ? 'Defaults restored for this tab.' : "$savedText.") .
                     " They take effect after a plugin update provides the LED driver for kernel $missingDriver.";
+                $ugreenNoticeClass = 'success';
+            } elseif (($changed = array_keys(array_diff_assoc($ugreenValues, $savedValues))) && !array_diff($changed, ugreen_pro_page_only_keys())) {
+                // Only LED Settings itself uses these values; the monitor keeps running.
+                $ugreenNotice = $action === 'reset' ? 'Defaults restored for this tab.' : "$savedText.";
                 $ugreenNoticeClass = 'success';
             } elseif (ugreen_pro_restart_monitor()) {
                 $ugreenNotice = $action === 'reset' ? 'Defaults restored for this tab and LED monitor restarted.' :
@@ -300,6 +305,8 @@ function ugreen_pro_groups(): array
             ['DISK_PULSE_MS', 'Activity pulse (milliseconds)', 'number', 'I/O pulse: 30–1000 ms; default: 80. Dark style pulses on; Solid pulses off. Longer pulses are more visible. Poll interval controls sampling; standby/failure timing is separate.', 30, 1000],
         ],
         'Advanced Settings' => [
+            ['PREVIEW_LIVE_DEFAULT', 'Live state by default', 'select', 'Enabled (default): LED Settings opens with Live state, the LEDs as reported by the running monitor. Disabled: it opens with Settings preview. Either view can be selected above the image, and editing a setting switches to Settings preview. Saving only this setting does not restart the LED monitor.',
+                ['1' => 'Enabled', '0' => 'Disabled']],
             ['BRIGHTNESS_MODE', 'Brightness display', 'select', 'Percentage rounds to 10% steps; Raw preserves exact 0–255 values. Zero turns LEDs off.', ['percent' => 'Percentage (0–100%)', 'raw' => 'Raw (0–255)']],
             ['NIGHT_MODE', 'Night mode', 'select', 'Enabled: lowers LED brightness from Night start to Night end, in the Unraid time zone. Default: disabled. Shutdown indication and Identify are unchanged. Apply activates changes.',
                 ['0' => 'Disabled', '1' => 'Enabled']],
@@ -322,6 +329,12 @@ function ugreen_pro_groups(): array
         ],
     ];
     return $ugreenGroups;
+}
+
+// Settings used only by the settings page; saving them alone needs no monitor restart.
+function ugreen_pro_page_only_keys(): array
+{
+    return ['PREVIEW_LIVE_DEFAULT'];
 }
 
 // Tabs saved by one Apply: the submitted tab plus, for save, the other tabs
