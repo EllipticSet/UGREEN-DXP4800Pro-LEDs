@@ -156,7 +156,8 @@
 .nas-front-settings .nas-front-image button.nas-hot[type=button].nas-hot-bay, .nas-front-settings .nas-front-image button.nas-hot[type=button].nas-hot-bay:hover, .nas-front-settings .nas-front-image button.nas-hot[type=button].nas-hot-bay:focus, .nas-front-settings .nas-front-image button.nas-hot[type=button].nas-hot-bay:active { top: 9.12%; height: 66.53%; width: 18.9%; border-radius: 10% / 2.9%; }
 .nas-front-settings .nas-front-image button.nas-hot[type=button].nas-hot-power, .nas-front-settings .nas-front-image button.nas-hot[type=button].nas-hot-power:hover, .nas-front-settings .nas-front-image button.nas-hot[type=button].nas-hot-power:focus, .nas-front-settings .nas-front-image button.nas-hot[type=button].nas-hot-power:active { top: 86.42%; height: 4.05%; border-radius: 11% / 24%; }
 .nas-front-settings .nas-front-image button.nas-hot[type=button].nas-hot-bay.is-selected, .nas-front-settings .nas-front-image button.nas-hot[type=button].nas-hot-bay.is-selected:hover { box-shadow: inset 0 0 0 2px #ff8c28; }
-.nas-front-settings .nas-bay-badge { position: absolute; z-index: 2; top: 61%; transform: translateX(-50%); padding: 2px 7px; border-radius: 10px; background: #1c1b1bcc; color: #f2f2f2; font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+/* Bay labels sit on the light part of each tray, just above the dark handle (image y 429 px). */
+.nas-front-settings .nas-bay-badge { position: absolute; z-index: 2; bottom: 42.4%; transform: translateX(-50%); padding: 2px 7px; border-radius: 10px; background: #1c1b1bcc; color: #f2f2f2; font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .nas-front-settings .nas-preview-scenarios { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 14px; }
 /* Scenario chips: plain pills instead of Unraid's native button style. */
 .nas-front-settings button.nas-chip[type=button],
