@@ -43,7 +43,7 @@ Releases follow `MAJOR.MINOR.PATCH`: patch versions contain fixes, minor version
 
 ### Front-panel preview
 
-One image of the front panel serves all four tabs. It highlights the LEDs of the active tab with an orange outline and dims the others; Drives LEDs uses one rounded rectangle around all four drive LEDs. On wide screens the image stays in view while the settings scroll, and Advanced Settings shows it in a smaller size. Selecting a LED or a drive bay in the image opens its tab; a selected bay is also marked in the **Drives LEDs** tab.
+One image of the front panel serves all four tabs. It highlights the LEDs of the active tab with an orange outline and dims the others; Drives LEDs uses one rounded rectangle around all four drive LEDs. On wide screens the image stays in view while the settings scroll, and Advanced Settings shows it in a smaller size. Selecting the power button, the LAN LED or a drive bay in the image opens its tab; a selected bay is also outlined and marked in the **Drives LEDs** tab.
 
 Two views are available above the image, and the browser remembers the last choice:
 

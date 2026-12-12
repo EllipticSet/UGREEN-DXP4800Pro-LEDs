@@ -641,10 +641,11 @@
     });
     figure.insertBefore(modes, image);
     const hotspots = [
-      ['power', 'Power LED settings', 'nas-hot-led', 'left:11%;width:8.4%'],
+      // Positions follow the power button, the LAN LED and the outer edge of each drive tray in the image.
+      // The drive LEDs have no hotspot: the bays above them open the same tab.
+      ['power', 'Power LED settings', 'nas-hot-led nas-hot-power', 'left:10.62%;width:8.63%'],
       ['lan', 'LAN LED settings', 'nas-hot-led', 'left:23.9%;width:3.8%'],
-      ...[27.7, 31.3, 34.9, 38.5].map((left, index) => ['drives', `Drive bay ${index + 1} LED`, 'nas-hot-led', `left:${left}%;width:3.6%`, index + 1]),
-      ...[7.6, 29.3, 51, 72.6].map((left, index) => ['drives', `Bay ${index + 1}`, 'nas-hot-bay', `left:${left}%`, index + 1]),
+      ...[8.01, 29.66, 51.3, 72.95].map((left, index) => ['drives', `Bay ${index + 1}`, 'nas-hot-bay', `left:${left}%`, index + 1]),
     ].map(([tab, label, className, style, bay]) => {
       const button = make('button', `nas-hot ${className}`);
       button.type = 'button';
@@ -661,7 +662,7 @@
       image.appendChild(button);
       return button;
     });
-    const badges = [16.3, 38, 59.7, 81.3].map(left => {
+    const badges = [17.47, 39.08, 60.72, 82.36].map(left => {
       const badge = make('span', 'nas-bay-badge');
       badge.setAttribute('style', `left:${left}%`);
       badge.setAttribute('aria-hidden', 'true');

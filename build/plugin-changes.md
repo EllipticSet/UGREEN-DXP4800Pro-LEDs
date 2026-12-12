@@ -1,6 +1,6 @@
 ###2.0.0
 - Show one front-panel preview for all LED Settings tabs. It highlights the LEDs of the active tab and dims the others; the image stays in view while scrolling on wide screens, and Advanced Settings shows it in a smaller size.
-- Select a LED or a drive bay in the preview to open its tab; selecting a bay also marks it in the Drives LEDs tab.
+- Select the power button, the LAN LED or a drive bay in the preview to open its tab; selecting a bay also outlines it and marks it in the Drives LEDs tab.
 - Add a Live state view to the preview: the LEDs follow the monitor state reported every 2 seconds, including standby breathing, warnings, Identify, night brightness and a stopped monitor. Drive bays show their Unraid role (Parity, Disk 1, pool device). Drive serial numbers are not shown.
 - Replace the PREVIEW (5s) buttons with preview scenarios: Running, Shutdown, Internet available, Traffic, Internet unavailable, Activity, Standby, SMART failure, Identify, Night and Day. Animations use the monitor timings and pause when the system requests reduced motion.
 - Show the preview brightness in proportion to the configured level.

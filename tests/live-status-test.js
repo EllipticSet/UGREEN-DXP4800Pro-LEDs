@@ -31,8 +31,13 @@ vm.runInNewContext(fs.readFileSync('src/web/settings.js', 'utf8'), context);
   assert.match(fs.readFileSync('src/web/settings.css', 'utf8'), /@media \(max-width: 550px\) \{\n  \.nas-front-settings \.nas-front-figure\[data-saved\] \{ width: 100%; position: sticky;/);
   // Hotspot sizes must outrank the hotspot reset, which outranks Unraid sidebar themes.
   const css = fs.readFileSync('src/web/settings.css', 'utf8');
-  assert.match(css, /button\.nas-hot\[type=button\]\.nas-hot-bay[^{]*\{ top: 9\.5%; height: 65%; width: 17\.4%; \}/);
+  assert.match(css, /button\.nas-hot\[type=button\]\.nas-hot-bay[^{]*\{ top: 9\.12%; height: 66\.53%; width: 18\.9%; border-radius: 10% \/ 2\.9%; \}/);
   assert.match(css, /button\.nas-hot\[type=button\]\.nas-hot-led[^{]*\{ top: 85\.6%; height: 6%; \}/);
+  assert.match(css, /button\.nas-hot\[type=button\]\.nas-hot-power[^{]*\{ top: 86\.42%; height: 4\.05%; border-radius: 11% \/ 24%; \}/);
+  assert.match(css, /\.nas-led-outline-power \{ left: 14\.93%; top: 88\.44%; width: 9\.45%; height: 4\.87%;/);
+  // Only the power button, the LAN LED and the four bays are hotspots; the drive LEDs are not.
+  assert.doesNotMatch(source, /Drive bay \$\{index \+ 1\} LED`, 'nas-hot-led'/);
+  assert.match(source, /\[8\.01, 29\.66, 51\.3, 72\.95\]\.map\(\(left, index\) => \['drives', `Bay \$\{index \+ 1\}`, 'nas-hot-bay'/);
   // Sidebar themes force an !important hover background on buttons.
   assert.match(css, /button\.nas-swatch\[type=button\]:hover \{ background-color: var\(--swatch\) !important; \}/);
   assert.match(css, /button\.nas-hot\[type=button\]:hover \{ background-color: #ff8c2824 !important; \}/);
