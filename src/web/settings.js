@@ -274,6 +274,14 @@
     const action = event.submitter?.value || 'save';
     if (action === 'save') {
       const others = dirtyForms().filter(other => other !== form);
+      // The browser checks only the submitted form; show an invalid field in another tab first.
+      const invalid = others.find(other => !other.checkValidity());
+      if (invalid) {
+        event.preventDefault();
+        tabOf(invalid)?.click();
+        setTimeout(() => invalid.reportValidity(), 0);
+        return;
+      }
       form.querySelectorAll('input[data-carried]').forEach(input => input.remove());
       others.forEach(other => fieldsOf(other).forEach(field => {
         const input = document.createElement('input');
@@ -313,7 +321,8 @@
     if (typeof getComputedStyle === 'function') themeColours();
     forms = [...document.querySelectorAll('form.nas-front-form[data-group]')];
     if (!forms.length) return;
-    forms.forEach(form => saved.set(form, new Map(fieldsOf(form).map(field => [field.name, field.value]))));
+    // data-saved-value marks a field that shows a value rejected by the last Apply.
+    forms.forEach(form => saved.set(form, new Map(fieldsOf(form).map(field => [field.name, field.dataset.savedValue ?? field.value]))));
     bar = document.createElement('div');
     bar.className = 'nas-apply-bar';
     bar.hidden = true;
@@ -370,10 +379,10 @@
     if (!box) return;
     const field = key => document.querySelector(`[name="${key}"]`)?.value || '';
     const enabled = field('NIGHT_MODE') === '1';
-    box.hidden = false;
-    box.classList.toggle('is-disabled', !enabled);
+    // Like the other night settings, the summary is shown only while night mode is enabled.
+    box.hidden = !enabled;
+    if (!enabled) return;
     const text = box.querySelector('[data-night-text]');
-    if (!enabled) { text.textContent = 'Night mode is disabled.'; return; }
     // The monitor follows the Unraid time zone, so the server clock decides.
     const now = data?.time ? Math.floor(((data.time + (data.utc_offset || 0)) / 60) % 1440) : new Date().getHours() * 60 + new Date().getMinutes();
     const start = minutes(field('NIGHT_START')), end = minutes(field('NIGHT_END'));
@@ -433,9 +442,12 @@
       button.dataset.initialized = 'true';
       const actions = button.closest('.nas-state-actions');
       const result = actions.querySelector('.nas-check-result');
-      actions.hidden = false;
+      // Without a connectivity check the LED follows the link alone.
+      actions.hidden = actions.dataset.connectivity === 'none';
+      let clearTimer;
       button.addEventListener('click', async () => {
         button.disabled = true;
+        clearTimeout(clearTimer);
         result.textContent = 'Checking…';
         let timer;
         const done = message => {
@@ -443,6 +455,8 @@
           pendingCheck = null;
           button.disabled = false;
           result.textContent = message;
+          // Last check above keeps the time; the message would soon be outdated.
+          clearTimer = setTimeout(() => { result.textContent = ''; }, 10000);
         };
         try {
           // URL-encoded like Unraid's own requests; a multipart body was never answered behind a reverse proxy.
@@ -509,7 +523,7 @@
   };
   const KEYS = ['POWER_COLOR', 'POWER_BRIGHTNESS', 'NETWORK_COLOR_ONLINE', 'NETWORK_COLOR_OFFLINE', 'NETWORK_BRIGHTNESS',
     'DISK_COLOR', 'DISK_COLOR_FAILED', 'DISK_BRIGHTNESS', 'DISK_STANDBY_BREATHING', 'DISK_ACTIVITY_STYLE', 'DISK_PULSE_MS',
-    'BRIGHTNESS_MODE', 'NIGHT_BRIGHTNESS', 'NIGHT_KEEP_WARNINGS'];
+    'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_BRIGHTNESS', 'NIGHT_KEEP_WARNINGS'];
   const BAY_STATES = { active: 'active', standby: 'standby', failed: 'warning', off: 'off', empty: 'empty', disabled: 'disabled', identify: 'identifying', starting: 'starting' };
 
   // Same rule as the monitor: night mode caps the level, warnings optionally excepted.
@@ -584,6 +598,7 @@
       }).join('; ') + '.';
     } else body = 'All front-panel LEDs with the current brightness settings.';
     if (view.mode === 'live' && view.tab === 'drives') body += ' Activity pulses are not shown live.';
+    if (view.mode !== 'live' && view.scenario === 'night' && settings.NIGHT_MODE !== '1') body += ' Night mode is disabled in Advanced Settings.';
     if (view.reducedMotion) body += ' Animations are paused (reduced motion).';
     return [source + (result.night ? ', night brightness' : ''), body];
   }

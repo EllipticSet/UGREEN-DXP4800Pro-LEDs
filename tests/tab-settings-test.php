@@ -217,4 +217,22 @@ foreach (array_keys(ugreen_pro_groups()) as $ugreenTab) require __DIR__ . '/../s
 $html = ob_get_clean();
 check(substr_count($html, 'name="ugreen_pro_groups" value=""') === 4 && substr_count($html, 'class="nas-front-form" data-group="') === 4, 'Each tab form must carry its group for the shared Apply.');
 check(str_contains(file_get_contents(__DIR__ . '/../src/web/settings.php'), 'data-action="<?='), 'Notices must name their action for the Apply bar.');
+check(!str_contains($html, 'data-saved-value='), 'Saved values must not be repeated when the form shows them.');
+// A rejected Apply shows the submitted values; fields that differ from the saved
+// settings carry the saved value so settings.js keeps those tabs marked unsaved.
+$posted = ugreen_pro_defaults();
+$posted['POWER_COLOR'] = '#FF0000';
+$posted['CONNECTIVITY_INTERVAL'] = '5';
+$posted += ['ugreen_pro_action' => 'save', 'ugreen_pro_group' => 'Power LED', 'ugreen_pro_groups' => 'Advanced Settings'];
+$probe = 'function csrf_terminate() {} $_SERVER["REQUEST_METHOD"] = "POST"; $_POST = json_decode($argv[1], true); $var = ["csrf_token" => "t"]; $ugreenTab = "Power LED"; require $argv[2];';
+$process = proc_open([PHP_BINARY, '-r', $probe, json_encode($posted), __DIR__ . '/../src/web/settings.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+$rejected = stream_get_contents($pipes[1]);
+stream_get_contents($pipes[2]);
+proc_close($process);
+check(str_contains($rejected, 'Please correct the highlighted settings in Advanced Settings.'), 'Invalid carried tab must reject the Apply.');
+check(preg_match('/name="POWER_COLOR"[^>]*value="#ff0000" data-saved-value="#ffffff"/s', $rejected) === 1 &&
+    substr_count($rejected, 'data-saved-value=') === 1, 'Rejected values must carry the saved value for the unsaved-changes check.');
+$source = file_get_contents(__DIR__ . '/../src/web/settings.js');
+check(str_contains($source, 'field.dataset.savedValue ?? field.value'), 'The unsaved-changes check must start from the saved values.');
+check(str_contains($source, 'others.find(other => !other.checkValidity())'), 'Apply must check the other edited tabs before sending them.');
 echo "One Apply saves several tabs in page order and rejects unknown tabs.\n";

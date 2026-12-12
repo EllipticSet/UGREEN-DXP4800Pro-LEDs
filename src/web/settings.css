@@ -249,9 +249,6 @@
 /* Night mode summary with a 24-hour line in Unraid time. */
 .nas-front-settings .nas-night-summary { max-width: 660px; margin: 4px auto 16px; }
 .nas-front-settings .nas-night-summary p { margin: 0 0 8px; font-weight: 600; }
-.nas-front-settings .nas-night-summary.is-disabled p { font-weight: normal; opacity: .7; }
-.nas-front-settings .nas-night-summary.is-disabled .nas-night-timeline,
-.nas-front-settings .nas-night-summary.is-disabled .nas-night-ticks { display: none; }
 .nas-front-settings .nas-night-timeline { position: relative; height: 12px; border-radius: 6px; background: #8883; overflow: hidden; }
 .nas-front-settings .nas-night-segment { position: absolute; top: 0; bottom: 0; background: #5b6fae; }
 .nas-front-settings .nas-night-now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #ff8c28; }
@@ -286,7 +283,7 @@ body.nas-apply-open { padding-bottom: 72px; }
 /* Narrow screens: a strip of the six LEDs replaces the front-panel image (settings.js). */
 .nas-front-settings .nas-led-strip { display: none; }
 @media (max-width: 550px) {
-  .nas-front-settings .nas-front-figure[data-saved] { width: 100%; position: sticky; top: calc(var(--nas-sticky-top, 16px) - 16px); padding: 8px 0; background: var(--nas-page-bg, #1c1b1b); }
+  .nas-front-settings .nas-front-figure[data-saved] { width: 100%; position: sticky; top: calc(var(--nas-sticky-top, 16px) - 16px); padding: 8px 0; background: var(--nas-page-bg, #1c1b1b); box-shadow: 0 0 0 4px var(--nas-page-bg, #1c1b1b); }
   .nas-front-settings .nas-front-figure[data-saved] .nas-front-image { display: none; }
   .nas-front-settings .nas-front-figure[data-saved] .nas-preview-mode { margin-bottom: 8px; }
   .nas-front-settings .nas-front-figure[data-saved] .nas-preview-scenarios { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; margin-top: 8px; padding-bottom: 2px; scrollbar-width: none; }

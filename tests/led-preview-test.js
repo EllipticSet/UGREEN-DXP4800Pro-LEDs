@@ -69,6 +69,8 @@ assert.match(body, /^Bay 1 \(Parity\): active \(dark when idle\); Bay 2: standby
 assert.match(body, /Activity pulses are not shown live\./);
 assert.match(caption(settings, view({ mode: 'live', live: { running: false, missing_driver: '6.18.61-Unraid' } }), result)[1], /LED driver missing for kernel 6\.18\.61-Unraid/);
 assert.match(caption(settings, view({ tab: 'power', scenario: 'night', reducedMotion: true }), model(settings, view({ tab: 'power', scenario: 'night' })))[0], /night brightness/);
+assert.match(caption(settings, view({ tab: 'lan', scenario: 'night' }), model(settings, view({ tab: 'lan', scenario: 'night' })))[1], /Night mode is disabled in Advanced Settings\./);
+assert.doesNotMatch(caption({ ...settings, NIGHT_MODE: '1' }, view({ tab: 'lan', scenario: 'night' }), model(settings, view({ tab: 'lan', scenario: 'night' })))[1], /Night mode is disabled/);
 assert.match(caption(settings, view({ tab: 'power', scenario: 'shutdown', reducedMotion: true }), model(settings, view({ tab: 'power', scenario: 'shutdown' })))[1], /Animations are paused/);
 
 const css = fs.readFileSync('src/web/settings.css', 'utf8');

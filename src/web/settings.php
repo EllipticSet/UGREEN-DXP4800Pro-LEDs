@@ -71,7 +71,7 @@ $tabDescriptions = [
   <?php endif; ?>
   <div class="nas-front-layout <?= $tabKey === 'advanced' ? 'nas-front-layout-advanced' : '' ?>">
     <?php if ($tabKey !== 'advanced'): ?>
-    <figure class="nas-front-figure" aria-label="Front-panel preview" data-saved="<?= ugreen_pro_escape(json_encode($ugreenPreviewSaved, JSON_UNESCAPED_SLASHES)) ?>" data-live-state="<?= ugreen_pro_escape(json_encode(ugreen_pro_live_state($ugreenLiveStatus), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?>">
+    <figure class="nas-front-figure" aria-label="Front-panel preview" data-saved="<?= ugreen_pro_escape(json_encode($ugreenPreviewSaved, JSON_UNESCAPED_SLASHES)) ?>" data-live-state="<?= ugreen_pro_escape(json_encode($ugreenState, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?>">
       <div class="nas-front-image">
         <img src="/plugins/UGREEN-DXP4800Pro-LEDs/images/nas-front.png?v=<?= substr(hash_file('sha256', __DIR__ . '/images/nas-front.png'), 0, 12) ?>" alt="UGREEN DXP4800 Pro front panel with Power, LAN and four drive LEDs" width="730" height="729">
         <?php foreach (['power', 'lan', 'disk1', 'disk2', 'disk3', 'disk4'] as $led):
@@ -105,7 +105,7 @@ $tabDescriptions = [
           <div><span class="nas-state-key">Last check</span><span class="nas-state-value" data-state="checked"></span></div>
         </div>
         <p class="nas-state-problem" data-state="problem" hidden></p>
-        <div class="nas-state-actions" hidden>
+        <div class="nas-state-actions" data-connectivity="<?= ugreen_pro_escape($ugreenSaved['CONNECTIVITY_METHOD']) ?>" hidden>
           <button type="button" class="nas-check-now" data-csrf="<?= ugreen_pro_escape($ugreenCsrf) ?>"<?= $ugreenMissingDriver !== '' ? ' disabled' : '' ?>>Check now</button>
           <span class="nas-check-result" role="status"></span>
         </div>
@@ -146,6 +146,12 @@ $tabDescriptions = [
                 $field[4] = ugreen_pro_brightness_options();
             }
             if ($key === 'NETWORK_INTERFACE') $field[4] = ugreen_pro_network_interface_options($value);
+            // After a rejected Apply the form shows the submitted values; settings.js
+            // compares edits with the saved value, so unsaved tabs stay marked.
+            $savedValue = (string)($ugreenSaved[$key] ?? '');
+            if ($type === 'select' && str_ends_with($key, '_BRIGHTNESS')) $savedValue = ugreen_pro_round_brightness($savedValue);
+            if ($type === 'color') [$savedValue, $value] = [strtolower($savedValue), strtolower($value)];
+            $savedAttribute = $savedValue !== $value ? ' data-saved-value="' . ugreen_pro_escape($savedValue) . '"' : '';
         ?>
           <?php if ($tabKey === 'advanced' && $key === 'DISK_ATA_PORTS'): ?>
             <section class="nas-collapsible" aria-labelledby="nas-mapping-title">
@@ -168,14 +174,14 @@ $tabDescriptions = [
             <dt><button type="button" class="nas-help-toggle" id="ugreen-label-<?= ugreen_pro_escape($key) ?>" aria-controls="ugreen-help-<?= ugreen_pro_escape($key) ?>" aria-expanded="false"><?= ugreen_pro_escape($label) ?></button></dt>
             <dd>
             <?php if ($type === 'select'): ?>
-              <select id="ugreen-<?= ugreen_pro_escape($key) ?>" name="<?= ugreen_pro_escape($key) ?>" aria-labelledby="ugreen-label-<?= ugreen_pro_escape($key) ?>" aria-describedby="ugreen-help-<?= ugreen_pro_escape($key) ?>">
+              <select id="ugreen-<?= ugreen_pro_escape($key) ?>" name="<?= ugreen_pro_escape($key) ?>" aria-labelledby="ugreen-label-<?= ugreen_pro_escape($key) ?>" aria-describedby="ugreen-help-<?= ugreen_pro_escape($key) ?>"<?= $savedAttribute ?>>
                 <?php foreach ($field[4] as $optionValue => $optionLabel): ?>
                   <option value="<?= ugreen_pro_escape((string)$optionValue) ?>" <?= $value === (string)$optionValue ? 'selected' : '' ?>><?= ugreen_pro_escape($optionLabel) ?></option>
                 <?php endforeach; ?>
               </select>
             <?php else: ?>
               <input id="ugreen-<?= ugreen_pro_escape($key) ?>" name="<?= ugreen_pro_escape($key) ?>" aria-labelledby="ugreen-label-<?= ugreen_pro_escape($key) ?>" aria-describedby="ugreen-help-<?= ugreen_pro_escape($key) ?>"
-                     type="<?= ugreen_pro_escape($type) ?>" value="<?= ugreen_pro_escape($value) ?>"
+                     type="<?= ugreen_pro_escape($type) ?>" value="<?= ugreen_pro_escape($value) ?>"<?= $savedAttribute ?>
                      <?php if ($type === 'number'): ?>min="<?= ugreen_pro_escape((string)$field[4]) ?>" max="<?= ugreen_pro_escape((string)$field[5]) ?>" step="<?= ugreen_pro_escape((string)($field[6] ?? 1)) ?>"<?php endif; ?> required>
             <?php endif; ?>
             <?php if ($type === 'color'): ?>

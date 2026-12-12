@@ -36,5 +36,10 @@ vm.runInNewContext(fs.readFileSync('src/web/settings.js', 'utf8'), context);
   // Sidebar themes force an !important hover background on buttons.
   assert.match(css, /button\.nas-swatch\[type=button\]:hover \{ background-color: var\(--swatch\) !important; \}/);
   assert.match(css, /button\.nas-hot\[type=button\]:hover \{ background-color: #ff8c2824 !important; \}/);
+  // Check now is hidden without a connectivity check, and its message clears after a while.
+  assert.match(source, /actions\.hidden = actions\.dataset\.connectivity === 'none'/);
+  assert.match(source, /clearTimer = setTimeout\(\(\) => \{ result\.textContent = ''; \}, 10000\)/);
+  // The sticky strip covers the outline of a selected bay card scrolled beneath it.
+  assert.match(css, /box-shadow: 0 0 0 4px var\(--nas-page-bg, #1c1b1b\)/);
   console.log('Live state refreshes text labels on all tabs, ignores unexpected responses and pauses while hidden.');
 })();

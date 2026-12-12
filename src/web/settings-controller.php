@@ -324,7 +324,6 @@ function ugreen_pro_groups(): array
     return $ugreenGroups;
 }
 
-// Build a complete candidate without accepting fields owned by another tab.
 // Tabs saved by one Apply: the submitted tab plus, for save, the other tabs
 // with unsaved edits listed by settings.js. Unknown names reject the request.
 function ugreen_pro_requested_groups($submitted, $extra): array
@@ -349,6 +348,7 @@ function ugreen_pro_error_groups(array $errors): array
     return $tabs;
 }
 
+// Build a complete candidate without accepting fields owned by another tab.
 function ugreen_pro_tab_candidate(array $current, array $posted, string $group, bool $reset): array
 {
     $fields = ugreen_pro_groups()[$group] ?? null;
