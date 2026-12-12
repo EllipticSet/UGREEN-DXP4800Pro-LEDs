@@ -47,7 +47,7 @@ One image of the front panel serves all four tabs. It highlights the LEDs of the
 
 Two views are available above the image, and the browser remembers the last choice:
 
-- **Settings preview** shows the values in the form, including unsaved edits. Scenario buttons below the image show the indications of the active tab: **Running**, **Shutdown** and **Night** for Power LED; **Internet available**, **Traffic**, **Internet unavailable** and **Night** for LAN LED; **Activity**, **Standby**, **SMART failure**, **Identify** and **Night** for Drives LEDs; **Day** and **Night** for Advanced Settings. **SMART failure** and **Identify** apply to the selected bay. Empty and disabled bays stay off.
+- **Settings preview** shows the values in the form, including unsaved edits, with the normal indication of the active tab: Power LED on, Internet available, and drive activity pulses in the Drives LEDs tab. Editing a setting that belongs to another indication shows that indication for 5 seconds: **Internet unavailable colour** shows Internet unavailable, **SMART failure colour** flashes the selected bay, **Standby breathing** shows standby, **Activity style** and **Activity pulse** show activity, and the night mode settings show night brightness. Empty and disabled bays stay off.
 - **Live state** shows the saved settings with the state reported by the running monitor, refreshed every 2 seconds: LAN connectivity, standby breathing, warnings, identification and night brightness. Each occupied bay shows its Unraid role (Parity, Disk 1 or the pool device name). Individual activity pulses are not shown in this view. When the monitor is stopped or the LED driver is missing, all LEDs are shown off.
 
 Animations use the monitor timings: shutdown and warnings flash 500 ms on and 500 ms off, Identify flashes 200 ms on and 200 ms off, and standby breathing fades in and out over 1 second each. When the operating system requests reduced motion, animations stop and the text below the image describes the state.
@@ -90,7 +90,7 @@ The plugin uses Intel SMBus I801 and the `led-ugreen` module with `write_protoco
 ## Features
 
 - Four native Unraid tabs: **Power LED**, **LAN LED**, **Drives LEDs**, and **Advanced Settings**. One **Apply** saves the changes made in all tabs, and an Apply bar lists the tabs with unsaved changes. Each tab has its own restore-defaults control, with help available by clicking a setting name.
-- One front-panel image for all tabs, with clickable LEDs and drive bays, a Settings preview with scenarios for each indication and a Live state view of the running monitor, including the Unraid role of each bay.
+- One front-panel image for all tabs, with clickable LEDs and drive bays, a Settings preview that shows the indication of the setting being edited and a Live state view of the running monitor, including the Unraid role of each bay.
 - Adjustable colours with preset swatches, and brightness sliders shown as percentages in 10% steps or as raw controller values. The default brightness is 70%.
 - Optional night mode that lowers or turns off the LEDs during a daily period, with warnings kept at normal brightness by default and a timeline of the night period.
 - Power indication and blinking during shutdown; LAN activity with configurable connectivity checks; drive activity pulses, standby breathing and warning indications.

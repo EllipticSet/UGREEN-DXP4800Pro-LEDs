@@ -2,7 +2,7 @@
 - Show one front-panel preview for all LED Settings tabs. It highlights the LEDs of the active tab and dims the others; the image stays in view while scrolling on wide screens, and Advanced Settings shows it in a smaller size.
 - Select the power button, the LAN LED or a drive bay in the preview to open its tab; selecting a bay also outlines it and marks it in the Drives LEDs tab.
 - Add a Live state view to the preview: the LEDs follow the monitor state reported every 2 seconds, including standby breathing, warnings, Identify, night brightness and a stopped monitor. Drive bays show their Unraid role (Parity, Disk 1, pool device). Drive serial numbers are not shown.
-- Replace the PREVIEW (5s) buttons with preview scenarios: Running, Shutdown, Internet available, Traffic, Internet unavailable, Activity, Standby, SMART failure, Identify, Night and Day. Animations use the monitor timings and pause when the system requests reduced motion.
+- Replace the PREVIEW (5s) buttons with automatic previews: editing the Internet unavailable or SMART failure colour, standby breathing, the activity style or pulse, or a night mode setting shows that indication in the preview for 5 seconds. Animations use the monitor timings and pause when the system requests reduced motion.
 - Show the preview brightness in proportion to the configured level.
 - Redesign the tabs: colour swatches with a colour picker, brightness sliders, and buttons for options with two or three choices. Settings are grouped into sections on every tab.
 - Show the current state in every tab: LED monitor, night mode and LED driver on Power LED; link speed, interface, Internet availability and last check on LAN LED.
@@ -10,7 +10,7 @@
 - Show one card per drive bay in the Drives LEDs tab with the Unraid role, state, ATA port, drive and Identify button.
 - Show a night mode summary with the next start or end and a 24-hour timeline. HTTPS endpoints and the check interval are shown only for the connectivity methods that use them.
 - Save the changes of all tabs with one Apply. Tabs with unsaved changes are marked, an Apply bar offers Apply and Discard and then shows the result, and leaving the page with unsaved changes asks for confirmation.
-- Show a compact strip of the six LEDs instead of the front-panel image on phone-sized screens. It stays at the top while scrolling, follows the selected scenario or live state and opens the tab of a selected LED. The Apply bar and the strip use the colours of the active Unraid theme, and the preview controls keep their look in the Azure and Gray themes.
+- Show a compact strip of the six LEDs instead of the front-panel image on phone-sized screens. It stays at the top while scrolling, follows the preview or live state and opens the tab of a selected LED. The Apply bar and the strip use the colours of the active Unraid theme, and the preview controls keep their look in the Azure and Gray themes.
 
 ###1.7.0
 - Show the SMART failure colour for a drive that Unraid disables or reports as wrong (red status indicator).

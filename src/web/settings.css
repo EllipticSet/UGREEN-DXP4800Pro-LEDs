@@ -158,20 +158,9 @@
 .nas-front-settings .nas-front-image button.nas-hot[type=button].nas-hot-bay.is-selected, .nas-front-settings .nas-front-image button.nas-hot[type=button].nas-hot-bay.is-selected:hover { box-shadow: inset 0 0 0 2px #ff8c28; }
 /* Bay labels sit on the light part of each tray, just above the dark handle (image y 429 px). */
 .nas-front-settings .nas-bay-badge { position: absolute; z-index: 2; bottom: 42.4%; transform: translateX(-50%); padding: 2px 7px; border-radius: 10px; background: #1c1b1bcc; color: #f2f2f2; font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none; }
-.nas-front-settings .nas-preview-scenarios { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 14px; }
-/* Scenario chips: plain pills instead of Unraid's native button style. */
-.nas-front-settings button.nas-chip[type=button],
-.nas-front-settings button.nas-chip[type=button]:hover,
-.nas-front-settings button.nas-chip[type=button]:focus,
-.nas-front-settings button.nas-chip[type=button]:active { all: unset; box-sizing: border-box; padding: 3px 12px; border: 1px solid #8887; border-radius: 14px; background: transparent; color: inherit; font-size: 13px; line-height: 1.5; letter-spacing: normal; text-transform: none; cursor: pointer; }
-.nas-front-settings button.nas-chip[type=button]:hover { border-color: #ff8c28; }
-.nas-front-settings button.nas-chip[type=button]:focus-visible { outline: 2px solid #ff8c28; outline-offset: 2px; }
-.nas-front-settings button.nas-chip[type=button][aria-pressed="true"] { border-color: #ff8c28; background: #ff8c2829; font-weight: 600; }
-.nas-front-settings .nas-preview-hint { opacity: .65; font-size: .92em; text-align: center; }
 .nas-front-settings .nas-preview-caption { margin: 12px 0 0; text-align: center; line-height: 1.5; min-height: 3em; }
 .nas-front-settings .nas-preview-caption strong { display: block; }
 .nas-front-settings .nas-preview-caption span { display: block; opacity: .7; margin-top: 4px; }
-.nas-front-settings .nas-front-figure.is-compact .nas-preview-scenarios { margin-top: 10px; }
 .nas-front-settings .nas-bay.is-selected .nas-bay-name { color: #ff8c28; }
 
 /* LED animations follow the monitor: blink 500/500, identify 200/200, breath 1 s in/out. */
@@ -289,8 +278,6 @@ body.nas-apply-open { padding-bottom: 72px; }
   .nas-front-settings .nas-front-figure[data-saved] { width: 100%; position: sticky; top: calc(var(--nas-sticky-top, 16px) - 16px); padding: 8px 0; background: var(--nas-page-bg, #1c1b1b); box-shadow: 0 0 0 4px var(--nas-page-bg, #1c1b1b); }
   .nas-front-settings .nas-front-figure[data-saved] .nas-front-image { display: none; }
   .nas-front-settings .nas-front-figure[data-saved] .nas-preview-mode { margin-bottom: 8px; }
-  .nas-front-settings .nas-front-figure[data-saved] .nas-preview-scenarios { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; margin-top: 8px; padding-bottom: 2px; scrollbar-width: none; }
-  .nas-front-settings .nas-front-figure[data-saved] .nas-preview-scenarios > * { flex: none; }
   .nas-front-settings .nas-front-figure[data-saved] .nas-preview-caption { min-height: 0; margin-top: 6px; font-size: 12px; }
   .nas-front-settings .nas-front-figure[data-saved] .nas-preview-caption strong { display: none; }
   .nas-front-settings .nas-front-figure[data-saved] .nas-preview-caption span { margin-top: 0; }
@@ -307,7 +294,6 @@ body.nas-apply-open { padding-bottom: 72px; }
 /* Azure and Gray set an !important hover background on every button; keep the plugin's own hover colours. */
 .nas-front-settings .nas-front-image button.nas-hot[type=button]:hover { background-color: #ff8c2824 !important; }
 .nas-front-settings button.nas-swatch[type=button]:hover { background-color: var(--swatch) !important; }
-.nas-front-settings button.nas-chip[type=button]:hover,
 .nas-front-settings .nas-segmented button[type=button]:hover,
 .nas-front-settings .nas-preview-mode button[type=button]:hover,
 .nas-front-settings .nas-led-strip button.nas-strip-item[type=button]:hover,
@@ -315,7 +301,6 @@ body.nas-apply-open { padding-bottom: 72px; }
 .nas-front-settings button.nas-feedback-close[type=button]:hover,
 .nas-apply-bar.nas-apply-bar button.nas-apply-discard[type=button]:hover,
 .nas-apply-bar.nas-apply-bar button.nas-apply-close[type=button]:hover { background-color: transparent !important; }
-.nas-front-settings button.nas-chip[type=button][aria-pressed="true"]:hover { background-color: #ff8c2829 !important; }
 .nas-front-settings .nas-segmented button[type=button][aria-pressed="true"]:hover,
 .nas-front-settings .nas-preview-mode button[type=button][aria-pressed="true"]:hover,
 .nas-apply-bar.nas-apply-bar button.nas-apply-save[type=button]:hover { background-color: #ff8c28 !important; }

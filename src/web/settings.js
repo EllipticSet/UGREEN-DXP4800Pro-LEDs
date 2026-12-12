@@ -519,12 +519,14 @@
   if (typeof window === 'undefined' || window.ugreenPreviewScheduled) return;
   window.ugreenPreviewScheduled = true;
   const GROUPS = { power: ['power'], lan: ['lan'], drives: ['disk1', 'disk2', 'disk3', 'disk4'], advanced: [] };
-  const SCENARIOS = {
-    power: [['normal', 'Running'], ['shutdown', 'Shutdown'], ['night', 'Night']],
-    lan: [['normal', 'Internet available'], ['traffic', 'Traffic'], ['offline', 'Internet unavailable'], ['night', 'Night']],
-    drives: [['activity', 'Activity'], ['standby', 'Standby'], ['failure', 'SMART failure'], ['identify', 'Identify'], ['night', 'Night']],
-    advanced: [['normal', 'Day'], ['night', 'Night']],
-  };
+  // Indication shown for each tab while no setting is being edited.
+  const BASE = { power: 'normal', lan: 'normal', drives: 'activity', advanced: 'normal' };
+  // Editing one of these settings shows its indication for a few seconds, then the tab's normal indication returns.
+  const FIELD_SCENARIOS = { NETWORK_COLOR_OFFLINE: 'offline', DISK_COLOR_FAILED: 'failure', DISK_STANDBY_BREATHING: 'standby',
+    DISK_ACTIVITY_STYLE: 'activity', DISK_PULSE_MS: 'activity', NIGHT_MODE: 'night', NIGHT_START: 'night', NIGHT_END: 'night',
+    NIGHT_BRIGHTNESS: 'night', NIGHT_KEEP_WARNINGS: 'night' };
+  const SCENARIO_LABELS = { offline: 'Internet unavailable', failure: 'SMART failure', standby: 'Standby', night: 'Night' };
+  const SCENARIO_MS = 5000;
   const KEYS = ['POWER_COLOR', 'POWER_BRIGHTNESS', 'NETWORK_COLOR_ONLINE', 'NETWORK_COLOR_OFFLINE', 'NETWORK_BRIGHTNESS',
     'DISK_COLOR', 'DISK_COLOR_FAILED', 'DISK_BRIGHTNESS', 'DISK_STANDBY_BREATHING', 'DISK_ACTIVITY_STYLE', 'DISK_PULSE_MS',
     'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_BRIGHTNESS', 'NIGHT_KEEP_WARNINGS'];
@@ -604,7 +606,8 @@
     if (view.mode === 'live' && view.tab === 'drives') body += ' Activity pulses are not shown live.';
     if (view.mode !== 'live' && view.scenario === 'night' && settings.NIGHT_MODE !== '1') body += ' Night mode is disabled in Advanced Settings.';
     if (view.reducedMotion) body += ' Animations are paused (reduced motion).';
-    return [source + (result.night ? ', night brightness' : ''), body];
+    const shown = view.mode !== 'live' && view.scenario !== BASE[view.tab] ? SCENARIO_LABELS[view.scenario] : '';
+    return [source + (shown ? `: ${shown}` : '') + (result.night ? ', night brightness' : ''), body];
   }
 
   function createPreview(figure, fixedTab) {
@@ -619,7 +622,7 @@
     let storedMode = 'preview';
     try { storedMode = window.localStorage?.getItem('ugreen-pro-preview-mode') === 'live' ? 'live' : 'preview'; } catch (error) { /* Private mode */ }
     const view = { tab: fixedTab || figure.closest('.nas-front-settings')?.dataset.ledTab || 'power', mode: storedMode, scenario: '', bay: 1, live };
-    view.scenario = SCENARIOS[view.tab][0][0];
+    view.scenario = BASE[view.tab];
 
     const make = (tag, className, text) => {
       const element = document.createElement(tag);
@@ -693,13 +696,9 @@
         strip.appendChild(button);
       });
     figure.insertBefore(strip, image.nextSibling);
-    const scenarios = make('div', 'nas-preview-scenarios');
-    scenarios.setAttribute('role', 'group');
-    scenarios.setAttribute('aria-label', 'Preview scenario');
     const captionBox = make('p', 'nas-preview-caption');
     captionBox.setAttribute('aria-live', 'polite');
     const staticCaption = figure.querySelector('figcaption');
-    figure.insertBefore(scenarios, staticCaption);
     figure.insertBefore(captionBox, staticCaption);
 
     function settings() {
@@ -710,19 +709,14 @@
       });
       return values;
     }
-    function buildScenarios() {
-      scenarios.replaceChildren();
-      if (view.mode === 'live') {
-        scenarios.appendChild(make('span', 'nas-preview-hint', 'Scenarios are available in Settings preview.'));
-        return;
-      }
-      SCENARIOS[view.tab].forEach(([value, label]) => {
-        const button = make('button', 'nas-chip', label);
-        button.type = 'button';
-        button.setAttribute('aria-pressed', String(view.scenario === value));
-        button.addEventListener('click', () => { view.scenario = value; render(); });
-        scenarios.appendChild(button);
-      });
+    let scenarioTimer = null;
+    function showScenario(field) {
+      let scenario = FIELD_SCENARIOS[field.name];
+      if (field.name === 'NIGHT_MODE' && field.value !== '1') scenario = BASE[view.tab];
+      if (!scenario || view.mode === 'live') return;
+      view.scenario = scenario;
+      clearTimeout(scenarioTimer);
+      scenarioTimer = setTimeout(() => { view.scenario = BASE[view.tab]; render(); }, SCENARIO_MS);
     }
     // Activity and traffic pulses: random short pulses of the configured length.
     let pulseTimer = null;
@@ -740,7 +734,7 @@
     }
     function render() {
       view.reducedMotion = motion.matches;
-      if (!SCENARIOS[view.tab].some(([value]) => value === view.scenario)) view.scenario = SCENARIOS[view.tab][0][0];
+      if (view.scenario !== BASE[view.tab] && !Object.values(FIELD_SCENARIOS).includes(view.scenario)) view.scenario = BASE[view.tab];
       const values = settings();
       const result = model(values, view);
       const group = GROUPS[view.tab];
@@ -786,7 +780,6 @@
       const animated = [...markers.values()].some(marker => /is-(activity-dark|activity-solid|traffic)/.test(marker.className));
       if (animated && !motion.matches && !pulseTimer) pulseTimer = setInterval(pulses, 200);
       if ((!animated || motion.matches) && pulseTimer) { clearInterval(pulseTimer); pulseTimer = null; }
-      buildScenarios();
       const [title, body] = caption(values, view, result);
       captionBox.replaceChildren(make('strong', '', title), make('span', '', body));
       if (staticCaption) staticCaption.hidden = true;
@@ -795,13 +788,16 @@
       figure,
       view,
       render,
-      setTab(tab) { if (!GROUPS[tab]) return; if (tab !== view.tab) { view.tab = tab; view.scenario = SCENARIOS[tab][0][0]; } render(); },
+      setTab(tab) { if (!GROUPS[tab]) return; if (tab !== view.tab) { clearTimeout(scenarioTimer); view.tab = tab; view.scenario = BASE[tab]; } render(); },
       setLive(state) { view.live = state; render(); },
       selectBay(bay) { if (bay >= 1 && bay <= 4) { view.bay = bay; render(); } },
       selectTab: null,
     };
-    document.addEventListener('input', event => { if (event.target.closest?.('.nas-front-settings')) render(); });
-    document.addEventListener('change', event => { if (event.target.closest?.('.nas-front-settings')) render(); });
+    ['input', 'change'].forEach(type => document.addEventListener(type, event => {
+      if (!event.target.closest?.('.nas-front-settings')) return;
+      if (event.target.name) showScenario(event.target);
+      render();
+    }));
     motion.addEventListener?.('change', render);
     render();
     return preview;
@@ -870,5 +866,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
-  window.UgreenPreviewModel = { model, caption };
+  window.UgreenPreviewModel = { model, caption, FIELD_SCENARIOS, BASE };
 })();

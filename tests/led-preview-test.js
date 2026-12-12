@@ -73,6 +73,19 @@ assert.match(caption(settings, view({ tab: 'lan', scenario: 'night' }), model(se
 assert.doesNotMatch(caption({ ...settings, NIGHT_MODE: '1' }, view({ tab: 'lan', scenario: 'night' }), model(settings, view({ tab: 'lan', scenario: 'night' })))[1], /Night mode is disabled/);
 assert.match(caption(settings, view({ tab: 'power', scenario: 'shutdown', reducedMotion: true }), model(settings, view({ tab: 'power', scenario: 'shutdown' })))[1], /Animations are paused/);
 
+// Editing a setting shows the indication it controls; the other settings keep the tab's normal indication.
+const { FIELD_SCENARIOS, BASE } = context.window.UgreenPreviewModel;
+assert.deepEqual(JSON.parse(JSON.stringify(BASE)), { power: 'normal', lan: 'normal', drives: 'activity', advanced: 'normal' });
+assert.equal(FIELD_SCENARIOS.DISK_COLOR_FAILED, 'failure');
+assert.equal(FIELD_SCENARIOS.NETWORK_COLOR_OFFLINE, 'offline');
+assert.equal(FIELD_SCENARIOS.DISK_STANDBY_BREATHING, 'standby');
+assert.equal(FIELD_SCENARIOS.NIGHT_BRIGHTNESS, 'night');
+assert.equal(FIELD_SCENARIOS.POWER_COLOR, undefined);
+assert.match(caption(settings, view({ scenario: 'failure' }), model(settings, view({ scenario: 'failure' })))[0], /^Settings preview: SMART failure$/);
+assert.equal(caption(settings, view(), model(settings, view()))[0], 'Settings preview');
+const source = fs.readFileSync('src/web/settings.js', 'utf8');
+assert.doesNotMatch(source, /nas-chip|nas-preview-scenarios/, 'Scenario buttons are replaced by previews while editing.');
+assert.match(source, /const SCENARIO_MS = 5000;/);
 const css = fs.readFileSync('src/web/settings.css', 'utf8');
 assert.match(css, /is-blink::before \{ animation: nas-led-blink 1s steps\(1, end\) infinite/);
 assert.match(css, /is-identify::before \{ animation: nas-led-blink \.4s steps\(1, end\) infinite/);
