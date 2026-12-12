@@ -430,7 +430,8 @@
       setText('[data-state="checked"]', method === 'none' ? 'Not checked (always online when linked)' :
         network.checked ? `${ago(Math.max(0, data.time - network.checked))}, ${METHODS[method] || method}` : 'Not yet');
       document.querySelectorAll('[data-state="problem"]').forEach(element => { element.textContent = network.problem || ''; element.hidden = !network.problem; });
-      if (pendingCheck && network.checked && network.checked > pendingCheck.before) {
+      // Only the check that answered this request counts, not an earlier scheduled one.
+      if (pendingCheck && network.request === pendingCheck.request) {
         pendingCheck.done(`Checked: Internet ${network.mode === 'online' ? 'available' : 'unavailable'}.`);
       }
     } else {
@@ -480,7 +481,8 @@
               down: 'Check not started: no network link. The check runs when the link returns.' }[reply?.reason] || 'Check not started: the LED monitor is not running.');
             return;
           }
-          pendingCheck = { before: last?.state?.network?.checked || 0, done };
+          pendingCheck = { request: String(reply.request || ''), done };
+          if (!pendingCheck.request) { done('Check requested; the result appears under Last check.'); return; }
           timer = setTimeout(() => done('No result yet; the LED shows the next check.'), 20000);
           window.ugreenRefreshLive?.();
         } catch (error) {

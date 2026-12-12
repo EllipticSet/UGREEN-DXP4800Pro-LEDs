@@ -246,7 +246,7 @@ internet_reachable() {
 }
 
 network_status() {
-  local status="mode=$1"$'\n'"interface=$2"$'\n'"problem=${network_problem:-}"$'\n'"checked=${network_checked:-}"
+  local status="mode=$1"$'\n'"interface=$2"$'\n'"problem=${network_problem:-}"$'\n'"checked=${network_checked:-}"$'\n'"request=${network_request:-}"
   [[ $status != "${last_network_status:-}" ]] || return 0
   write_status network "$status"
   last_network_status=$status
@@ -262,8 +262,13 @@ request_network_check() {
     off) echo 'The LAN LED is off (brightness 0); no connectivity check runs.'; return 3 ;;
     down) echo 'No network link; the connectivity check runs when the link returns.'; return 4 ;;
   esac
-  : > "$check_file"
+  # The request ID returns in the network status once the forced check has run,
+  # so LED Settings reports that check and not an earlier scheduled one.
+  local id=${EPOCHREALTIME//[!0-9]/}
+  printf '%s\n' "$id" > "$check_file.tmp"
+  mv -f -- "$check_file.tmp" "$check_file"
   echo 'Connectivity check requested.'
+  echo "request=$id"
 }
 
 configure_network() {
@@ -277,7 +282,10 @@ configure_network() {
     problem="Network interface $iface not found; the LAN LED shows Internet unavailable."
   fi
   if [[ -e $check_file ]]; then
+    local request=''
+    read -r request < "$check_file" || true
     rm -f -- "$check_file"
+    [[ $request =~ ^[0-9]{1,20}$ ]] && network_request_pending=$request
     next_connectivity_check=0
   fi
   if [[ $problem != "${network_problem:-}" ]]; then
@@ -300,6 +308,8 @@ configure_network() {
        (( SECONDS >= ${next_connectivity_check:-0} )); then
       # Wall-clock time of the last connectivity check, shown in LED Settings.
       network_checked=$EPOCHSECONDS
+      network_request=${network_request_pending:-${network_request:-}}
+      network_request_pending=''
       if internet_reachable "$iface"; then
         network_online=1
         next_connectivity_check=$((SECONDS + CONNECTIVITY_INTERVAL))

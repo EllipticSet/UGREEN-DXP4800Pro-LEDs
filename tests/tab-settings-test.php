@@ -147,7 +147,7 @@ try {
     check($night['monitor'] === 'LED monitor running, controller i2c-0, night mode active', 'Night mode must be shown with the monitor state.');
     check(str_ends_with($night['lan'], '. Night mode active') && $night['bay1'] === 'ATA 1 · sda · off (night mode)', 'Night mode labels incorrect: ' . json_encode($night));
     file_put_contents("$run/status/night", "0\n");
-    file_put_contents("$run/status/network", "mode=online\ninterface=br0.10\nproblem=\nchecked=1765130000\n");
+    file_put_contents("$run/status/network", "mode=online\ninterface=br0.10\nproblem=\nchecked=1765130000\nrequest=1765130000123456\n");
     file_put_contents("$run/status/bays", "bay=1 port=1 device=sda mode=active\nbay=2 port=2 device=sdb mode=standby\nbay=3 port=3 device=sdc mode=failed\n");
     file_put_contents("$run/disks.ini", "[\"parity\"]\nname=\"parity\"\ndevice=\"sda\"\nid=\"SERIAL-A\"\n[\"disk1\"]\nname=\"disk1\"\ndevice=\"sdb\"\n" .
         "[\"disk2\"]\nname=\"disk2\"\ndevice=\"\"\n[\"cache2\"]\nname=\"cache2\"\ndevice=\"sdc\"\n[\"bad\"]\nname=\"x;y\"\ndevice=\"sdd\"\n");
@@ -166,7 +166,7 @@ try {
     check(ugreen_pro_link_info('eth9', $net) === ['carrier' => null, 'speed' => null], 'A missing interface has no link data.');
     $state = ugreen_pro_live_state(ugreen_pro_live_status("$run/status", $run), "$run/disks.ini", $net);
     check($state === ['running' => true, 'missing_driver' => '', 'controller' => 'i2c-0', 'night' => false,
-        'network' => ['mode' => 'online', 'interface' => 'br0.10', 'problem' => '', 'checked' => 1765130000, 'carrier' => true, 'speed' => 2500],
+        'network' => ['mode' => 'online', 'interface' => 'br0.10', 'problem' => '', 'checked' => 1765130000, 'request' => '1765130000123456', 'carrier' => true, 'speed' => 2500],
         'bays' => ['1' => ['port' => 1, 'device' => 'sda', 'mode' => 'active', 'role' => 'Parity'],
             '2' => ['port' => 2, 'device' => 'sdb', 'mode' => 'standby', 'role' => 'Disk 1'],
             '3' => ['port' => 3, 'device' => 'sdc', 'mode' => 'failed', 'role' => 'Cache 2'],

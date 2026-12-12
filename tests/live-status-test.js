@@ -23,6 +23,9 @@ vm.runInNewContext(fs.readFileSync('src/web/settings.js', 'utf8'), context);
   // Check now posts URL-encoded data with a timeout; multipart requests were never answered behind a reverse proxy.
   const source = fs.readFileSync('src/web/settings.js', 'utf8');
   assert.match(source, /new URLSearchParams\(\{ csrf_token:/);
+  // Check now waits for the check that answered its own request.
+  assert.match(source, /if \(pendingCheck && network\.request === pendingCheck\.request\)/);
+  assert.match(fs.readFileSync('src/web/check.php', 'utf8'), /'request' => \$request\]/);
   // A refused check names its reason instead of waiting for a result.
   assert.match(source, /\}\[reply\?\.reason\] \|\| 'Check not started: the LED monitor is not running\.'/);
   assert.match(fs.readFileSync('src/web/check.php', 'utf8'), /'reason' => \[0 => '', 3 => 'off', 4 => 'down'\]\[\$status\] \?\? 'stopped'/);

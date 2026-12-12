@@ -61,7 +61,7 @@ function ugreen_pro_live_status(string $statusDir = '/run/ugreen-pro-leds.status
     $status['controller'] = trim((string)@file_get_contents("$statusDir/controller"));
     $status['night'] = trim((string)@file_get_contents("$statusDir/night")) === '1';
     foreach (preg_split('/\n/', (string)@file_get_contents("$statusDir/network")) as $line) {
-        if (preg_match('/^(mode|interface|problem|checked)=(.*)$/', $line, $parts)) $status['network'][$parts[1]] = $parts[2];
+        if (preg_match('/^(mode|interface|problem|checked|request)=(.*)$/', $line, $parts)) $status['network'][$parts[1]] = $parts[2];
     }
     foreach (preg_split('/\n/', (string)@file_get_contents("$statusDir/bays")) as $line) {
         if (preg_match('/^bay=([1-4]) port=(\d+) device=(\S*) mode=([a-z]+)$/', $line, $parts)) {
@@ -162,7 +162,9 @@ function ugreen_pro_live_state(array $status, string $disksIni = '/var/local/emh
     $interface = (string)($network['interface'] ?? '');
     $checked = (string)($network['checked'] ?? '');
     $state['network'] = ['mode' => (string)($network['mode'] ?? ''), 'interface' => $interface, 'problem' => (string)($network['problem'] ?? ''),
-        'checked' => preg_match('/^\d{1,12}$/', $checked) ? (int)$checked : null] + ugreen_pro_link_info($interface, $sysNet);
+        'checked' => preg_match('/^\d{1,12}$/', $checked) ? (int)$checked : null,
+        // ID of the last Check now request that a completed check answered.
+        'request' => preg_match('/^\d{1,20}$/', (string)($network['request'] ?? '')) ? (string)$network['request'] : null] + ugreen_pro_link_info($interface, $sysNet);
     $roles = ugreen_pro_disk_roles($disksIni);
     for ($bay = 1; $bay <= 4; ++$bay) {
         $info = $status['bays'][$bay] ?? null;

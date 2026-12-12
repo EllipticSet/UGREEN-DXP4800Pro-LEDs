@@ -185,8 +185,17 @@ printf 'mode=down\n' > "$status_dir/network"
 set +e; out=$(request_network_check); rc=$?; set -e
 [[ $rc == 4 && $out == *'No network link'* && ! -e $check_file ]]
 printf 'mode=online\n' > "$status_dir/network"
-request_network_check >/dev/null && [[ -e $check_file ]]
-rm -f -- "$check_file"
+# The request ID comes back in the status only with the check that answered it.
+id=$(request_network_check | sed -n 's/^request=//p')
+[[ $id =~ ^[0-9]+$ && $(cat "$check_file") == "$id" ]]
+last_network_status='' next_connectivity_check=$((SECONDS + 3600))
+calls_before=$connectivity_calls
+configure_network >/dev/null
+[[ $connectivity_calls == $((calls_before + 1)) && ! -e $check_file ]]
+grep -qx "request=$id" "$status_dir/network"
+next_connectivity_check=0
+configure_network >/dev/null
+grep -qx "request=$id" "$status_dir/network"
 last_network_status=''
 night_active() { return 1; }
 reachable=1 next_connectivity_check=0
