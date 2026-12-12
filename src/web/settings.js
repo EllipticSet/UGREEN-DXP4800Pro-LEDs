@@ -279,7 +279,11 @@
       if (invalid) {
         event.preventDefault();
         tabOf(invalid)?.click();
-        setTimeout(() => invalid.reportValidity(), 0);
+        // Centre the field first: at the bottom of the window the Apply bar covers it.
+        setTimeout(() => {
+          invalid.querySelector(':invalid')?.scrollIntoView?.({ block: 'center' });
+          invalid.reportValidity();
+        }, 0);
         return;
       }
       form.querySelectorAll('input[data-carried]').forEach(input => input.remove());

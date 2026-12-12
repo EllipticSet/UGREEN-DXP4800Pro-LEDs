@@ -235,4 +235,5 @@ check(preg_match('/name="POWER_COLOR"[^>]*value="#ff0000" data-saved-value="#fff
 $source = file_get_contents(__DIR__ . '/../src/web/settings.js');
 check(str_contains($source, 'field.dataset.savedValue ?? field.value'), 'The unsaved-changes check must start from the saved values.');
 check(str_contains($source, 'others.find(other => !other.checkValidity())'), 'Apply must check the other edited tabs before sending them.');
+check(str_contains($source, "invalid.querySelector(':invalid')?.scrollIntoView?.({ block: 'center' })"), 'The invalid field must not stay under the Apply bar.');
 echo "One Apply saves several tabs in page order and rejects unknown tabs.\n";
