@@ -99,7 +99,7 @@
   if (typeof window === 'undefined' || window.ugreenControls) return;
   window.ugreenControls = true;
   const SWATCHES = ['#ffffff', '#3ba8ff', '#22c55e', '#ffa500', '#ff0000', '#a855f7'];
-  const SEGMENTED = ['PREVIEW_LIVE_DEFAULT', 'DISK_STANDBY_BREATHING', 'DISK_SECTOR_WARNINGS', 'DISK_ACTIVITY_STYLE', 'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_KEEP_WARNINGS'];
+  const SEGMENTED = ['PREVIEW_LIVE_DEFAULT', 'DISK_COLOR_PER_BAY', 'DISK_STANDBY_BREATHING', 'DISK_SECTOR_WARNINGS', 'DISK_ACTIVITY_STYLE', 'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_KEEP_WARNINGS'];
   const fire = field => ['input', 'change'].forEach(type => field.dispatchEvent(new Event(type, { bubbles: true })));
   const make = (tag, className, text) => {
     const element = document.createElement(tag);
@@ -187,6 +187,17 @@
     select.after(group);
     sync();
   }
+  // Enabling Colour per bay starts each bay from the healthy colour while the bays still have the default white.
+  function perBayColours(form) {
+    const toggle = form.querySelector('select[name="DISK_COLOR_PER_BAY"]');
+    const common = form.querySelector('input[name="DISK_COLOR"]');
+    const bays = [1, 2, 3, 4].map(bay => form.querySelector(`input[name="DISK_COLOR_BAY${bay}"]`));
+    if (!toggle || !common || bays.some(input => !input)) return;
+    toggle.addEventListener('change', () => {
+      if (toggle.value !== '1' || bays.some(input => input.value.toLowerCase() !== '#ffffff') || common.value.toLowerCase() === '#ffffff') return;
+      bays.forEach(input => { input.value = common.value; fire(input); });
+    });
+  }
   function init() {
     document.querySelectorAll('.nas-front-form').forEach(form => {
       if (form.dataset.enhanced) return;
@@ -194,6 +205,7 @@
       form.querySelectorAll('input[type="color"]').forEach(colours);
       form.querySelectorAll('[name$="_BRIGHTNESS"]').forEach(slider);
       SEGMENTED.forEach(key => { const select = form.querySelector(`select[name="${key}"]`); if (select) segmented(select); });
+      perBayColours(form);
     });
     // A bay card selects its bay in the preview.
     document.querySelectorAll('.nas-bay[data-bay]').forEach(card => {
@@ -541,7 +553,8 @@
   const SCENARIO_LABELS = { offline: 'Internet unavailable', failure: 'SMART failure', standby: 'Standby', night: 'Night' };
   const SCENARIO_MS = 5000;
   const KEYS = ['POWER_COLOR', 'POWER_BRIGHTNESS', 'NETWORK_COLOR_ONLINE', 'NETWORK_COLOR_OFFLINE', 'NETWORK_BRIGHTNESS',
-    'DISK_COLOR', 'DISK_COLOR_FAILED', 'DISK_BRIGHTNESS', 'DISK_STANDBY_BREATHING', 'DISK_ACTIVITY_STYLE', 'DISK_PULSE_MS',
+    'DISK_COLOR', 'DISK_COLOR_PER_BAY', 'DISK_COLOR_BAY1', 'DISK_COLOR_BAY2', 'DISK_COLOR_BAY3', 'DISK_COLOR_BAY4',
+    'DISK_COLOR_FAILED', 'DISK_BRIGHTNESS', 'DISK_STANDBY_BREATHING', 'DISK_ACTIVITY_STYLE', 'DISK_PULSE_MS',
     'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_BRIGHTNESS', 'NIGHT_KEEP_WARNINGS'];
   const BAY_STATES = { active: 'active', standby: 'standby', failed: 'warning', off: 'off', empty: 'empty', disabled: 'disabled', identify: 'identifying', starting: 'starting' };
 
@@ -581,7 +594,8 @@
         if (scenario === 'failure' && bay === selected) state = 'failed';
         if (scenario === 'identify' && bay === selected) state = 'identify';
       }
-      const led = { color: settings.DISK_COLOR, level: level(settings, settings.DISK_BRIGHTNESS, night), anim: '', state };
+      const healthy = settings.DISK_COLOR_PER_BAY === '1' && settings[`DISK_COLOR_BAY${bay}`] ? settings[`DISK_COLOR_BAY${bay}`] : settings.DISK_COLOR;
+      const led = { color: healthy, level: level(settings, settings.DISK_BRIGHTNESS, night), anim: '', state };
       if (state === 'identify') Object.assign(led, { level: 255, anim: 'identify' });
       else if (state === 'failed') Object.assign(led, { color: settings.DISK_COLOR_FAILED, level: level(settings, settings.DISK_BRIGHTNESS, night, true), anim: 'blink' });
       else if (state === 'standby' && settings.DISK_STANDBY_BREATHING === '1') led.anim = 'breathe';
@@ -635,6 +649,8 @@
     // Live state by default (Advanced Settings) decides the view when the page opens.
     const startMode = figure.dataset.startMode === 'preview' ? 'preview' : 'live';
     const view = { tab: fixedTab || figure.closest('.nas-front-settings')?.dataset.ledTab || 'power', mode: startMode, scenario: '', bay: 1, live };
+    // True while an edit, not the preview source buttons, switched Live state to Settings preview.
+    let autoPreview = false;
     view.scenario = BASE[view.tab];
 
     const make = (tag, className, text) => {
@@ -651,7 +667,7 @@
       const button = make('button', '', label);
       button.type = 'button';
       button.dataset.mode = value;
-      button.addEventListener('click', () => { view.mode = value; render(); });
+      button.addEventListener('click', () => { view.mode = value; autoPreview = false; render(); });
       modes.appendChild(button);
       return button;
     });
@@ -804,8 +820,13 @@
     };
     ['input', 'change'].forEach(type => document.addEventListener(type, event => {
       if (!event.target.closest?.('.nas-front-settings')) return;
-      // Live state cannot show unsaved values: an edit switches to Settings preview.
-      if (event.target.name && event.target.form?.classList.contains('nas-front-form') && event.target.name !== 'PREVIEW_LIVE_DEFAULT') view.mode = 'preview';
+      const edit = event.target.name && event.target.form?.classList.contains('nas-front-form') && event.target.name !== 'PREVIEW_LIVE_DEFAULT';
+      // Live state cannot show unsaved values: an edit switches to Settings preview,
+      // and Live state returns once no unsaved changes remain (edits undone or discarded).
+      if (edit && view.mode === 'live') { view.mode = 'preview'; autoPreview = true; }
+      if (edit && autoPreview && window.UgreenApply && !window.UgreenApply.dirtyForms().length) { view.mode = 'live'; autoPreview = false; }
+      const bayColour = /^DISK_COLOR_BAY([1-4])$/.exec(event.target.name || '');
+      if (bayColour) view.bay = Number(bayColour[1]);
       if (event.target.name) showScenario(event.target);
       render();
     }));
@@ -881,4 +902,60 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
   window.UgreenPreviewModel = { model, caption, FIELD_SCENARIOS, BASE };
+})();
+(() => {
+  // Settings added by an update carry data-new-feature. Each is marked the first
+  // time LED Settings shows it in this browser: a New badge on the setting and
+  // its tab. The setting counts as seen once it is on screen; the mark then
+  // stays until the page is left or the setting is changed.
+  if (typeof window === 'undefined' || typeof document === 'undefined' || window.ugreenNewFeatures) return;
+  window.ugreenNewFeatures = true;
+  const KEY = 'ugreen-pro-seen-features';
+  function read() {
+    try { const list = JSON.parse(window.localStorage.getItem(KEY) || '[]'); return Array.isArray(list) ? list : null; } catch (error) { return null; }
+  }
+  function remember(id) {
+    const list = read();
+    if (!list || list.includes(id)) return;
+    try { window.localStorage.setItem(KEY, JSON.stringify([...list, id].slice(-50))); } catch (error) { /* Storage unavailable: nothing to remember. */ }
+  }
+  function tabOf(row) {
+    const panel = row.closest('[role="tabpanel"]');
+    return panel?.id ? document.querySelector(`[role="tab"][aria-controls="${panel.id}"]`) : null;
+  }
+  function init() {
+    const seen = read();
+    // Without storage every visit would look like the first one: show nothing.
+    if (!seen) return;
+    const rows = [...document.querySelectorAll('.nas-front-settings dl.field[data-new-feature]')].filter(row => !seen.includes(row.dataset.newFeature));
+    if (!rows.length) return;
+    const tabs = new Map();
+    rows.forEach(row => {
+      row.classList.add('nas-new');
+      const badge = document.createElement('span');
+      badge.className = 'nas-new-badge';
+      badge.textContent = 'New';
+      row.querySelector('dt')?.appendChild(badge);
+      const tab = tabOf(row);
+      if (tab) { tab.classList.add('nas-tab-new'); tabs.set(row, tab); }
+      const clear = () => { row.classList.remove('nas-new'); badge.remove(); };
+      row.addEventListener('change', clear, { once: true });
+    });
+    const shown = row => {
+      remember(row.dataset.newFeature);
+      const tab = tabs.get(row);
+      tabs.delete(row);
+      // A tab keeps its badge while another new setting on it is still unseen.
+      if (tab && ![...tabs.values()].includes(tab)) tab.classList.remove('nas-tab-new');
+    };
+    if (typeof IntersectionObserver !== 'function') { rows.filter(row => row.offsetParent !== null).forEach(shown); return; }
+    const observer = new IntersectionObserver(entries => entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      observer.unobserve(entry.target);
+      shown(entry.target);
+    }), { threshold: 0.6 });
+    rows.forEach(row => observer.observe(row));
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();

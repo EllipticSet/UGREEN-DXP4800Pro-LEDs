@@ -243,7 +243,8 @@ check(ugreen_pro_defaults()['PREVIEW_LIVE_DEFAULT'] === '1' && ugreen_pro_page_o
 $preview = ugreen_pro_defaults(); $preview['PREVIEW_LIVE_DEFAULT'] = '2';
 check(isset(ugreen_pro_validate($preview)[1]['PREVIEW_LIVE_DEFAULT']), 'Invalid default view accepted.');
 check(substr_count($html, 'data-start-mode="live"') === 3, 'The preview must open with the configured view.');
-check(str_contains($source, "[['live', 'Live state'], ['preview', 'Settings preview']]") && !str_contains($source, 'localStorage'), 'Live state comes first and the setting replaces the remembered view.');
-check(str_contains($source, "event.target.name !== 'PREVIEW_LIVE_DEFAULT') view.mode = 'preview'"), 'An edit must switch to Settings preview.');
+check(str_contains($source, "[['live', 'Live state'], ['preview', 'Settings preview']]") && !str_contains($source, 'ugreen-pro-preview-mode'), 'Live state comes first and the setting replaces the remembered view.');
+check(str_contains($source, "event.target.name !== 'PREVIEW_LIVE_DEFAULT'") && str_contains($source, "if (edit && view.mode === 'live') { view.mode = 'preview'; autoPreview = true; }"), 'An edit must switch to Settings preview.');
+check(str_contains($source, "!window.UgreenApply.dirtyForms().length) { view.mode = 'live'; autoPreview = false; }"), 'Live state must return once the edits are undone or discarded.');
 check(str_contains(file_get_contents(__DIR__ . '/../src/web/settings-controller.php'), '!array_diff($changed, ugreen_pro_page_only_keys())'), 'Saving only page settings must skip the monitor restart.');
 echo "One Apply saves several tabs in page order and rejects unknown tabs.\n";

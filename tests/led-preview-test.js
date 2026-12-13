@@ -93,4 +93,14 @@ assert.match(css, /is-breathe::before \{ animation: nas-led-breathe 2s/);
 assert.match(css, /prefers-reduced-motion: reduce/);
 const monitor = fs.readFileSync('src/ugreen-pro-leds', 'utf8');
 ['blink 500 500', 'blink 200 200', 'breath 1000 1000'].forEach(timing => assert.ok(monitor.includes(timing), timing));
+// Colour per bay: healthy colours per bay in preview and live state; the failure colour stays shared.
+const perBay = { ...settings, DISK_COLOR_PER_BAY: '1', DISK_COLOR_BAY1: '#3ba8ff', DISK_COLOR_BAY2: '#22c55e', DISK_COLOR_BAY3: '#a855f7', DISK_COLOR_BAY4: '#ff0000' };
+result = model(perBay, view({ scenario: 'failure', bay: 4 }));
+assert.deepEqual(disks(result).map(led => led.color), ['#3ba8ff', '#22c55e', '#a855f7', '#ff6a30']);
+result = model(perBay, view({ mode: 'live' }));
+assert.deepEqual([disks(result)[0].color, disks(result)[1].color, disks(result)[3].color], ['#3ba8ff', '#22c55e', '#ff6a30']);
+result = model({ ...perBay, DISK_COLOR_PER_BAY: '0' }, view());
+assert.ok(disks(result).every(led => led.color === '#ffffff'), 'Disabled Colour per bay uses the healthy colour.');
+// iOS keeps a tapped strip button hovered and focused: the selected outline must outweigh that reset.
+assert.match(css, /button\.nas-strip-item\[type=button\]\.is-current:focus \{ box-shadow: inset 0 0 0 2px #ff8c28; \}/);
 console.log('Preview scenarios, live state, night levels and LED timings match the monitor.');
