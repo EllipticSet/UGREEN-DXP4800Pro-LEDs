@@ -1,5 +1,5 @@
 ###2.1.0
-- Add Colour per bay in Drives LEDs, disabled by default: when enabled, each drive bay has its own healthy colour for activity, standby and Identify. The SMART failure colour stays shared.
+- Add Colour per bay in Drives LEDs, disabled by default: when enabled, each drive bay has its own healthy colour for activity, standby and Identify, chosen in its card under Drive bays. The SMART failure colour stays shared.
 - Mark settings added by an update as New, together with their tab, the first time LED Settings shows them.
 - Return the preview to Live state when the edits that switched it to Settings preview are undone or discarded. Previously Settings preview remained selected after the Apply bar closed.
 - Show the outline of the selected LED in the phone-sized LED strip immediately after selecting it on iOS. Previously the outline appeared only after another tap or a scroll.

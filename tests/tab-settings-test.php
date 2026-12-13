@@ -67,7 +67,8 @@ $lan = array_column(ugreen_pro_groups()['LAN LED'], 0);
 foreach (['CONNECTIVITY_METHOD', 'CONNECTIVITY_URL', 'CONNECTIVITY_FALLBACK_URL', 'CONNECTIVITY_INTERVAL'] as $key) {
     check(in_array($key, $advanced, true) && !in_array($key, $lan, true), 'Connectivity ownership incorrect.');
 }
-check(substr_count($html, 'class="nas-help-toggle"') === count(ugreen_pro_defaults()), 'Each field must have click help.');
+// The four bay colours sit in the bay cards, labelled by their card.
+check(substr_count($html, 'class="nas-help-toggle"') === count(ugreen_pro_defaults()) - 4, 'Each field must have click help.');
 check(!str_contains($html, '<label for='), 'Setting labels must not activate colour inputs.');
 check(!str_contains($html, '<span>UGREEN DXP4800 Pro</span>'), 'Old image caption remains.');
 
@@ -89,11 +90,12 @@ check(isset($mappingSection[1]) && str_contains($mappingSection[1], 'name="DISK_
 check(substr_count($advancedHtml, 'data-night-field hidden') === 4, 'Night settings must be hidden while night mode is disabled.');
 
 check(!preg_match('/class="inline_help nas-inline-help"[^>]* hidden/', $html), 'Native animated help must not be blocked by hidden.');
-check(substr_count($html, 'style="display:none"') === count(ugreen_pro_defaults()) + 2, 'Each native help panel must start collapsed.');
+$cardFields = 4;
+check(substr_count($html, 'style="display:none"') === count(ugreen_pro_defaults()) - $cardFields + 2, 'Each native help panel must start collapsed.');
 
-check(preg_match_all('/<dl class="field"[ >]/', $html) === count(ugreen_pro_defaults()), 'Each setting must use the native definition-list structure.');
+check(preg_match_all('/<dl class="field"[ >]/', $html) === count(ugreen_pro_defaults()) - $cardFields, 'Each setting must use the native definition-list structure.');
 preg_match_all('/<\/dl>\s*<blockquote class="inline_help nas-inline-help"/', $html, $nativePairs);
-check(count($nativePairs[0]) === count(ugreen_pro_defaults()), 'Native help must immediately follow its definition list.');
+check(count($nativePairs[0]) === count(ugreen_pro_defaults()) - $cardFields, 'Native help must immediately follow its definition list.');
 
 // Resource URLs must follow content changes, even when a release version is reused.
 foreach (['settings.css', 'settings.js', 'images/nas-front.png'] as $asset) {
@@ -217,7 +219,7 @@ $html = '';
 ob_start();
 foreach (array_keys(ugreen_pro_groups()) as $ugreenTab) require __DIR__ . '/../src/web/settings.php';
 $html = ob_get_clean();
-check(substr_count($html, 'name="ugreen_pro_groups" value=""') === 4 && substr_count($html, 'class="nas-front-form" data-group="') === 4, 'Each tab form must carry its group for the shared Apply.');
+check(substr_count($html, 'name="ugreen_pro_groups" value=""') === 4 && preg_match_all('/class="nas-front-form" id="ugreen-form-[a-z]+" data-group="/', $html) === 4, 'Each tab form must carry its group for the shared Apply.');
 check(str_contains(file_get_contents(__DIR__ . '/../src/web/settings.php'), 'data-action="<?='), 'Notices must name their action for the Apply bar.');
 check(!str_contains($html, 'data-saved-value='), 'Saved values must not be repeated when the form shows them.');
 // A rejected Apply shows the submitted values; fields that differ from the saved

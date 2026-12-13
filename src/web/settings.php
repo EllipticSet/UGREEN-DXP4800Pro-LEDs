@@ -41,8 +41,7 @@ $ugreenMappingOpen = isset($ugreenErrors['DISK_ATA_PORTS']);
 $ugreenNightFields = ['NIGHT_START', 'NIGHT_END', 'NIGHT_BRIGHTNESS', 'NIGHT_KEEP_WARNINGS'];
 // Fields that apply only to some connectivity methods; settings.js hides the others.
 $ugreenShowWhen = ['CONNECTIVITY_URL' => 'CONNECTIVITY_METHOD=https', 'CONNECTIVITY_FALLBACK_URL' => 'CONNECTIVITY_METHOD=https',
-    'CONNECTIVITY_INTERVAL' => 'CONNECTIVITY_METHOD=https,gateway', 'DISK_COLOR' => 'DISK_COLOR_PER_BAY=0',
-    'DISK_COLOR_BAY1' => 'DISK_COLOR_PER_BAY=1', 'DISK_COLOR_BAY2' => 'DISK_COLOR_PER_BAY=1', 'DISK_COLOR_BAY3' => 'DISK_COLOR_PER_BAY=1', 'DISK_COLOR_BAY4' => 'DISK_COLOR_PER_BAY=1'];
+    'CONNECTIVITY_INTERVAL' => 'CONNECTIVITY_METHOD=https,gateway', 'DISK_COLOR' => 'DISK_COLOR_PER_BAY=0'];
 // Settings added by a release; settings.js marks them as new the first time they are shown.
 $ugreenNewFeatures = ['DISK_COLOR_PER_BAY' => '2.1.0-per-bay-colours'];
 $tabDescriptions = [
@@ -140,6 +139,19 @@ $tabDescriptions = [
               <div class="nas-bay-top"><span class="nas-bay-name">Bay <?= $bay ?></span><span class="nas-pill <?= $ugreenPillClass ?>" data-bay-pill><?= ugreen_pro_escape($ugreenPillText) ?></span></div>
               <span class="nas-bay-role" data-bay-role><?= ugreen_pro_escape($ugreenBay['role'] ?? ($ugreenBay['device'] !== '' ? 'Not in the array' : 'No drive')) ?></span>
               <span class="nas-bay-state" data-live="bay<?= $bay ?>"><?= ugreen_pro_escape($ugreenLive["bay$bay"]) ?></span>
+              <?php
+                // Bay colours belong to the Drives LEDs settings form (form attribute) but sit in their bay card.
+                $bayKey = "DISK_COLOR_BAY$bay";
+                $bayValue = strtolower((string)$ugreenValues[$bayKey]);
+                $baySaved = strtolower((string)($ugreenSaved[$bayKey] ?? ''));
+                $bayHidden = $ugreenValues['DISK_COLOR_PER_BAY'] !== '1' && !isset($ugreenErrors[$bayKey]);
+              ?>
+              <div class="nas-bay-colour" data-show-when="DISK_COLOR_PER_BAY=1"<?= $bayHidden ? ' hidden' : '' ?>>
+                <span class="nas-bay-colour-label" aria-hidden="true">Colour</span>
+                <input id="ugreen-<?= $bayKey ?>" name="<?= $bayKey ?>" type="color" form="ugreen-form-drives" value="<?= ugreen_pro_escape($bayValue) ?>" aria-label="Bay <?= $bay ?> colour"<?= $baySaved !== $bayValue ? ' data-saved-value="' . ugreen_pro_escape($baySaved) . '"' : '' ?> required>
+                <span class="nas-color-feedback" role="status" hidden>Black and transparency are unsupported. Previous colour restored.</span>
+                <?php if (isset($ugreenErrors[$bayKey])): ?><span class="field-error"><?= ugreen_pro_escape($ugreenErrors[$bayKey]) ?></span><?php endif; ?>
+              </div>
               <button type="submit" name="ugreen_pro_bay" value="<?= $bay ?>" aria-label="Identify bay <?= $bay ?>"<?= $ugreenMissingDriver !== '' ? ' disabled' : '' ?>>Identify</button>
             </div>
           <?php endfor; ?>
@@ -147,12 +159,14 @@ $tabDescriptions = [
         <p>Identify flashes the bay LED quickly for 30 seconds to locate its drive. Normal indication resumes afterwards. Select a bay to show it in the preview.</p>
       </form>
       <?php endif; ?>
-      <form method="post" class="nas-front-form" data-group="<?= ugreen_pro_escape($ugreenTab) ?>">
+      <form method="post" class="nas-front-form" id="ugreen-form-<?= $tabKey ?>" data-group="<?= ugreen_pro_escape($ugreenTab) ?>">
         <input type="hidden" name="csrf_token" value="<?= ugreen_pro_escape((string)($var['csrf_token'] ?? '')) ?>">
         <input type="hidden" name="ugreen_pro_group" value="<?= ugreen_pro_escape($ugreenTab) ?>">
         <input type="hidden" name="ugreen_pro_groups" value="">
         <?php foreach ($fields as $field):
             [$key, $label, $type, $help] = $field;
+            // Rendered in the bay cards above.
+            if (preg_match('/^DISK_COLOR_BAY[1-4]$/', $key)) continue;
             $value = (string)($ugreenValues[$key] ?? '');
             if (str_ends_with($key, '_BRIGHTNESS') && $ugreenValues['BRIGHTNESS_MODE'] === 'percent') {
                 $type = 'select';

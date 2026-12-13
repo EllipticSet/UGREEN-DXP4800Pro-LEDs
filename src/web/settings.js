@@ -189,9 +189,9 @@
   }
   // Enabling Colour per bay starts each bay from the healthy colour while the bays still have the default white.
   function perBayColours(form) {
-    const toggle = form.querySelector('select[name="DISK_COLOR_PER_BAY"]');
-    const common = form.querySelector('input[name="DISK_COLOR"]');
-    const bays = [1, 2, 3, 4].map(bay => form.querySelector(`input[name="DISK_COLOR_BAY${bay}"]`));
+    const toggle = form.elements.namedItem('DISK_COLOR_PER_BAY');
+    const common = form.elements.namedItem('DISK_COLOR');
+    const bays = [1, 2, 3, 4].map(bay => form.elements.namedItem(`DISK_COLOR_BAY${bay}`));
     if (!toggle || !common || bays.some(input => !input)) return;
     toggle.addEventListener('change', () => {
       if (toggle.value !== '1' || bays.some(input => input.value.toLowerCase() !== '#ffffff') || common.value.toLowerCase() === '#ffffff') return;
@@ -202,7 +202,8 @@
     document.querySelectorAll('.nas-front-form').forEach(form => {
       if (form.dataset.enhanced) return;
       form.dataset.enhanced = 'true';
-      form.querySelectorAll('input[type="color"]').forEach(colours);
+      // form.elements also holds the bay colours placed in the bay cards with the form attribute.
+      [...form.elements].filter(field => field.type === 'color').forEach(colours);
       form.querySelectorAll('[name$="_BRIGHTNESS"]').forEach(slider);
       SEGMENTED.forEach(key => { const select = form.querySelector(`select[name="${key}"]`); if (select) segmented(select); });
       perBayColours(form);
@@ -905,8 +906,8 @@
 })();
 (() => {
   // Settings added by an update carry data-new-feature. Each is marked the first
-  // time LED Settings shows it in this browser: a New badge on the setting and
-  // its tab. The setting counts as seen once it is on screen; the mark then
+  // time LED Settings shows it in this browser: a New badge on the setting name
+  // and on its tab. The setting counts as seen once it is on screen; the mark then
   // stays until the page is left or the setting is changed.
   if (typeof window === 'undefined' || typeof document === 'undefined' || window.ugreenNewFeatures) return;
   window.ugreenNewFeatures = true;
@@ -931,14 +932,13 @@
     if (!rows.length) return;
     const tabs = new Map();
     rows.forEach(row => {
-      row.classList.add('nas-new');
       const badge = document.createElement('span');
       badge.className = 'nas-new-badge';
       badge.textContent = 'New';
       row.querySelector('dt')?.appendChild(badge);
       const tab = tabOf(row);
       if (tab) { tab.classList.add('nas-tab-new'); tabs.set(row, tab); }
-      const clear = () => { row.classList.remove('nas-new'); badge.remove(); };
+      const clear = () => badge.remove();
       row.addEventListener('change', clear, { once: true });
     });
     const shown = row => {

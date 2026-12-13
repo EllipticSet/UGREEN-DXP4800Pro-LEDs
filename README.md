@@ -62,13 +62,13 @@ The **Power LED**, **LAN LED** and **Drives LEDs** tabs show a **Current state**
 
 - **Power LED**, above the settings: whether the LED monitor is running and which SMBus controller it uses, whether night mode is active, and the loaded LED driver and kernel.
 - **LAN LED**, above the settings: link state and speed, the interface in use, Internet availability and the time of the last connectivity check with its method, including a missing interface or default route. **Check now** runs a connectivity check immediately and reports the result; no check is started when the monitor is stopped or still starting, the LAN LED brightness is 0 or there is no network link, and the reason is shown. **Check now** is not offered when **Connectivity check** is set to **Always online when linked**.
-- **Drives LEDs**, above the settings: one card per drive bay, from left to right, with the Unraid role (Parity, Disk 1 or the pool device name), the state (Active, Standby, Warning, Empty, Disabled or Identifying), the mapped ATA port and drive, and an **Identify** button. Selecting a card marks the bay in the preview.
+- **Drives LEDs**, above the settings: one card per drive bay, from left to right, with the Unraid role (Parity, Disk 1 or the pool device name), the state (Active, Standby, Warning, Empty, Disabled or Identifying), the mapped ATA port and drive, the bay colour when **Colour per bay** is enabled, and an **Identify** button. Selecting a card marks the bay in the preview.
 
 When the monitor is stopped, the summaries report it; **Apply** restarts the monitor.
 
 ### Colour per bay
 
-**Drives LEDs → Colours → Colour per bay** is disabled by default, and all four bays use **Healthy drive colour**. When it is enabled, **Bay 1 colour** to **Bay 4 colour** replace **Healthy drive colour**, for example to tell parity and data drives apart. Each bay uses its own colour for activity, standby and identification; **SMART failure colour** stays shared, so warnings look the same on every bay. When the option is first enabled and the bay colours are still white, they start from the current **Healthy drive colour**.
+**Drives LEDs → Colours → Colour per bay** is disabled by default, and all four bays use **Healthy drive colour**. When it is enabled, **Healthy drive colour** is hidden and each bay card under **Drive bays** shows a colour picker for its bay, for example to tell parity and data drives apart. Each bay uses its own colour for activity, standby and identification; **SMART failure colour** stays shared, so warnings look the same on every bay. When the option is first enabled and the bay colours are still white, they start from the current **Healthy drive colour**.
 
 ### New settings
 
