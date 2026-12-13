@@ -295,7 +295,13 @@ function ugreen_pro_groups(): array
                 ['auto' => 'Auto']],
         ],
         'Drives LEDs' => [
+            ['DISK_COLOR_PER_BAY', 'Colour per bay', 'select', 'Disabled (default): all four bays use Healthy drive colour. Enabled: each bay uses its own healthy colour, chosen in its card under Drive bays, for example to tell parity and data drives apart. The SMART failure colour stays shared. Apply activates changes.',
+                ['0' => 'Disabled', '1' => 'Enabled']],
             ['DISK_COLOR', 'Healthy drive colour', 'color', 'Activity and standby colour. Default: white. Activity style controls idle lighting; Standby breathing controls sleeping drives. Initially empty bays stay off. The image previews all four LEDs; Apply updates them.'],
+            ['DISK_COLOR_BAY1', 'Bay 1 colour', 'color', 'Activity, standby and Identify colour of bay 1 while Colour per bay is enabled, set in the bay card. Default: white. Editing it selects bay 1 in the preview; Apply updates the LED.'],
+            ['DISK_COLOR_BAY2', 'Bay 2 colour', 'color', 'Activity, standby and Identify colour of bay 2 while Colour per bay is enabled, set in the bay card. Default: white. Editing it selects bay 2 in the preview; Apply updates the LED.'],
+            ['DISK_COLOR_BAY3', 'Bay 3 colour', 'color', 'Activity, standby and Identify colour of bay 3 while Colour per bay is enabled, set in the bay card. Default: white. Editing it selects bay 3 in the preview; Apply updates the LED.'],
+            ['DISK_COLOR_BAY4', 'Bay 4 colour', 'color', 'Activity, standby and Identify colour of bay 4 while Colour per bay is enabled, set in the bay card. Default: white. Editing it selects bay 4 in the preview; Apply updates the LED.'],
             ['DISK_COLOR_FAILED', 'SMART failure colour', 'color', 'Warning for explicit SMART failure, a drive disabled by Unraid (red status), pending or uncorrectable sectors (see Sector warnings) or disappearance of a detected drive, including intentional removal; Apply clears a removal warning. Default: orange; flashes 500 ms on/off. Failed queries alone are not failures. Editing it flashes the selected bay in the preview for 5 seconds; Apply saves settings.'],
             ['DISK_BRIGHTNESS', 'Brightness', 'number', 'Default: 70%. Percentage: 10% steps. Raw (Advanced Settings): 0–255. Zero = off.', 0, 255],
             ['DISK_STANDBY_BREATHING', 'Standby breathing', 'select', 'Enabled (default): sleeping drives breathe in the healthy colour, with 1 s fade in/out. Disabled: follows Activity style, dark or solid when idle, with I/O pulses. Zero brightness turns LEDs off; failure warnings are unchanged. Apply activates changes.',

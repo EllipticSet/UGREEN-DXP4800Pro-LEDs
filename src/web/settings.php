@@ -17,7 +17,7 @@ $ugreenLiveStatus = $tabKey === 'advanced' ? null : ugreen_pro_live_status(missi
 $ugreenLive = $ugreenLiveStatus === null ? [] : ugreen_pro_live_labels($ugreenLiveStatus);
 // Saved values for the Live state preview; form fields supply the Settings preview.
 $ugreenPreviewKeys = ['POWER_COLOR', 'POWER_BRIGHTNESS', 'NETWORK_COLOR_ONLINE', 'NETWORK_COLOR_OFFLINE', 'NETWORK_BRIGHTNESS',
-    'DISK_COLOR', 'DISK_COLOR_FAILED', 'DISK_BRIGHTNESS', 'DISK_STANDBY_BREATHING', 'DISK_ACTIVITY_STYLE', 'DISK_PULSE_MS',
+    'DISK_COLOR', 'DISK_COLOR_PER_BAY', 'DISK_COLOR_BAY1', 'DISK_COLOR_BAY2', 'DISK_COLOR_BAY3', 'DISK_COLOR_BAY4', 'DISK_COLOR_FAILED', 'DISK_BRIGHTNESS', 'DISK_STANDBY_BREATHING', 'DISK_ACTIVITY_STYLE', 'DISK_PULSE_MS',
     'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_START', 'NIGHT_END', 'NIGHT_BRIGHTNESS', 'NIGHT_KEEP_WARNINGS', 'CONNECTIVITY_METHOD'];
 $ugreenSaved = ugreen_pro_read_settings(UGREEN_PRO_SETTINGS_FILE);
 $ugreenPreviewSaved = array_intersect_key($ugreenSaved, array_flip($ugreenPreviewKeys));
@@ -34,14 +34,16 @@ $categoryStarts = [
     'POLL_INTERVAL' => 'Monitoring',
     'NETWORK_COLOR_ONLINE' => 'Colours',
     'NETWORK_INTERFACE' => 'Interface',
-    'DISK_COLOR' => 'Colours',
+    'DISK_COLOR_PER_BAY' => 'Colours',
     'DISK_STANDBY_BREATHING' => 'Behaviour',
 ];
 $ugreenMappingOpen = isset($ugreenErrors['DISK_ATA_PORTS']);
 $ugreenNightFields = ['NIGHT_START', 'NIGHT_END', 'NIGHT_BRIGHTNESS', 'NIGHT_KEEP_WARNINGS'];
 // Fields that apply only to some connectivity methods; settings.js hides the others.
 $ugreenShowWhen = ['CONNECTIVITY_URL' => 'CONNECTIVITY_METHOD=https', 'CONNECTIVITY_FALLBACK_URL' => 'CONNECTIVITY_METHOD=https',
-    'CONNECTIVITY_INTERVAL' => 'CONNECTIVITY_METHOD=https,gateway'];
+    'CONNECTIVITY_INTERVAL' => 'CONNECTIVITY_METHOD=https,gateway', 'DISK_COLOR' => 'DISK_COLOR_PER_BAY=0'];
+// Settings added by a release; settings.js marks them as new the first time they are shown.
+$ugreenNewFeatures = ['DISK_COLOR_PER_BAY' => '2.1.0-per-bay-colours'];
 $tabDescriptions = [
     'power' => 'Power indication while running and during shutdown.',
     'lan' => 'Network activity and connectivity status.',
@@ -76,7 +78,8 @@ $tabDescriptions = [
       <div class="nas-front-image">
         <img src="/plugins/UGREEN-DXP4800Pro-LEDs/images/nas-front.png?v=<?= substr(hash_file('sha256', __DIR__ . '/images/nas-front.png'), 0, 12) ?>" alt="UGREEN DXP4800 Pro front panel with Power, LAN and four drive LEDs" width="730" height="729">
         <?php foreach (['power', 'lan', 'disk1', 'disk2', 'disk3', 'disk4'] as $led):
-          $colorKey = $led === 'power' ? 'POWER_COLOR' : ($led === 'lan' ? 'NETWORK_COLOR_ONLINE' : 'DISK_COLOR');
+          $colorKey = $led === 'power' ? 'POWER_COLOR' : ($led === 'lan' ? 'NETWORK_COLOR_ONLINE' :
+              ($ugreenValues['DISK_COLOR_PER_BAY'] === '1' ? 'DISK_COLOR_BAY' . substr($led, 4) : 'DISK_COLOR'));
           $brightnessKey = $led === 'power' ? 'POWER_BRIGHTNESS' : ($led === 'lan' ? 'NETWORK_BRIGHTNESS' : 'DISK_BRIGHTNESS');
           $color = preg_match('/^#[0-9a-fA-F]{6}$/', $ugreenValues[$colorKey]) ? $ugreenValues[$colorKey] : '#ffffff';
           $brightness = max(0, min(255, (int)$ugreenValues[$brightnessKey]));
@@ -136,6 +139,19 @@ $tabDescriptions = [
               <div class="nas-bay-top"><span class="nas-bay-name">Bay <?= $bay ?></span><span class="nas-pill <?= $ugreenPillClass ?>" data-bay-pill><?= ugreen_pro_escape($ugreenPillText) ?></span></div>
               <span class="nas-bay-role" data-bay-role><?= ugreen_pro_escape($ugreenBay['role'] ?? ($ugreenBay['device'] !== '' ? 'Not in the array' : 'No drive')) ?></span>
               <span class="nas-bay-state" data-live="bay<?= $bay ?>"><?= ugreen_pro_escape($ugreenLive["bay$bay"]) ?></span>
+              <?php
+                // Bay colours belong to the Drives LEDs settings form (form attribute) but sit in their bay card.
+                $bayKey = "DISK_COLOR_BAY$bay";
+                $bayValue = strtolower((string)$ugreenValues[$bayKey]);
+                $baySaved = strtolower((string)($ugreenSaved[$bayKey] ?? ''));
+                $bayHidden = $ugreenValues['DISK_COLOR_PER_BAY'] !== '1' && !isset($ugreenErrors[$bayKey]);
+              ?>
+              <div class="nas-bay-colour" data-show-when="DISK_COLOR_PER_BAY=1"<?= $bayHidden ? ' hidden' : '' ?>>
+                <span class="nas-bay-colour-label" aria-hidden="true">Colour</span>
+                <input id="ugreen-<?= $bayKey ?>" name="<?= $bayKey ?>" type="color" form="ugreen-form-drives" value="<?= ugreen_pro_escape($bayValue) ?>" aria-label="Bay <?= $bay ?> colour"<?= $baySaved !== $bayValue ? ' data-saved-value="' . ugreen_pro_escape($baySaved) . '"' : '' ?> required>
+                <span class="nas-color-feedback" role="status" hidden>Black and transparency are unsupported. Previous colour restored.</span>
+                <?php if (isset($ugreenErrors[$bayKey])): ?><span class="field-error"><?= ugreen_pro_escape($ugreenErrors[$bayKey]) ?></span><?php endif; ?>
+              </div>
               <button type="submit" name="ugreen_pro_bay" value="<?= $bay ?>" aria-label="Identify bay <?= $bay ?>"<?= $ugreenMissingDriver !== '' ? ' disabled' : '' ?>>Identify</button>
             </div>
           <?php endfor; ?>
@@ -143,12 +159,14 @@ $tabDescriptions = [
         <p>Identify flashes the bay LED quickly for 30 seconds to locate its drive. Normal indication resumes afterwards. Select a bay to show it in the preview.</p>
       </form>
       <?php endif; ?>
-      <form method="post" class="nas-front-form" data-group="<?= ugreen_pro_escape($ugreenTab) ?>">
+      <form method="post" class="nas-front-form" id="ugreen-form-<?= $tabKey ?>" data-group="<?= ugreen_pro_escape($ugreenTab) ?>">
         <input type="hidden" name="csrf_token" value="<?= ugreen_pro_escape((string)($var['csrf_token'] ?? '')) ?>">
         <input type="hidden" name="ugreen_pro_group" value="<?= ugreen_pro_escape($ugreenTab) ?>">
         <input type="hidden" name="ugreen_pro_groups" value="">
         <?php foreach ($fields as $field):
             [$key, $label, $type, $help] = $field;
+            // Rendered in the bay cards above.
+            if (preg_match('/^DISK_COLOR_BAY[1-4]$/', $key)) continue;
             $value = (string)($ugreenValues[$key] ?? '');
             if (str_ends_with($key, '_BRIGHTNESS') && $ugreenValues['BRIGHTNESS_MODE'] === 'percent') {
                 $type = 'select';
@@ -162,6 +180,12 @@ $tabDescriptions = [
             if ($type === 'select' && str_ends_with($key, '_BRIGHTNESS')) $savedValue = ugreen_pro_round_brightness($savedValue);
             if ($type === 'color') [$savedValue, $value] = [strtolower($savedValue), strtolower($value)];
             $savedAttribute = $savedValue !== $value ? ' data-saved-value="' . ugreen_pro_escape($savedValue) . '"' : '';
+            // Rows for another choice start hidden, as settings.js keeps them; a rejected value stays visible.
+            $hiddenRow = false;
+            if (isset($ugreenShowWhen[$key])) {
+                [$showKey, $showValues] = explode('=', $ugreenShowWhen[$key], 2);
+                $hiddenRow = !in_array((string)($ugreenValues[$showKey] ?? ''), explode(',', $showValues), true) && !isset($ugreenErrors[$key]);
+            }
         ?>
           <?php if ($tabKey === 'advanced' && $key === 'DISK_ATA_PORTS'): ?>
             <section class="nas-collapsible" aria-labelledby="nas-mapping-title">
@@ -180,7 +204,7 @@ $tabDescriptions = [
           <?php elseif (isset($categoryStarts[$key])): ?>
             <h2 class="nas-settings-category"><?= ugreen_pro_escape($categoryStarts[$key]) ?></h2>
           <?php endif; ?>
-          <dl class="field"<?php if (in_array($key, $ugreenNightFields, true)): ?> data-night-field<?= $ugreenValues['NIGHT_MODE'] === '1' ? '' : ' hidden' ?><?php endif; ?><?php if (isset($ugreenShowWhen[$key])): ?> data-show-when="<?= ugreen_pro_escape($ugreenShowWhen[$key]) ?>"<?php endif; ?>>
+          <dl class="field"<?php if (in_array($key, $ugreenNightFields, true)): ?> data-night-field<?= $ugreenValues['NIGHT_MODE'] === '1' ? '' : ' hidden' ?><?php endif; ?><?php if (isset($ugreenShowWhen[$key])): ?> data-show-when="<?= ugreen_pro_escape($ugreenShowWhen[$key]) ?>"<?= $hiddenRow ? ' hidden' : '' ?><?php endif; ?><?php if (isset($ugreenNewFeatures[$key])): ?> data-new-feature="<?= ugreen_pro_escape($ugreenNewFeatures[$key]) ?>"<?php endif; ?>>
             <dt><button type="button" class="nas-help-toggle" id="ugreen-label-<?= ugreen_pro_escape($key) ?>" aria-controls="ugreen-help-<?= ugreen_pro_escape($key) ?>" aria-expanded="false"><?= ugreen_pro_escape($label) ?></button></dt>
             <dd>
             <?php if ($type === 'select'): ?>

@@ -108,6 +108,7 @@ printf "1 $((EPOCHSECONDS + 60))\n" > "$identify_file"
 check_identify >/dev/null
 check "$sim/sys/class/leds/disk1/blink_type" 'blink 200 200'
 check "$sim/sys/class/leds/disk1/brightness" 255
+check "$sim/sys/class/leds/disk1/color" "$DISK_COLOR"
 set_bay_mode 1 failed >/dev/null
 check "$sim/sys/class/leds/disk1/blink_type" 'blink 200 200'
 bays_status
@@ -120,6 +121,14 @@ check "$sim/sys/class/leds/disk1/blink_type" 'blink 500 500'
 check "$sim/sys/class/leds/disk1/color" '255 165 0'
 bays_status
 grep -qx 'bay=1 port=1 device=sda mode=failed' "$status_dir/bays"
+# Identify uses the bay colour while Colour per bay is enabled.
+DISK_COLOR_PER_BAY=1 DISK_COLOR_BAY1='168 85 247'
+printf "1 $((EPOCHSECONDS + 60))\n" > "$identify_file"
+check_identify >/dev/null
+check "$sim/sys/class/leds/disk1/color" '168 85 247'
+printf "1 $((EPOCHSECONDS - 1))\n" > "$identify_file"
+check_identify >/dev/null
+DISK_COLOR_PER_BAY=0
 # A bay without a drive returns to off.
 bay_device[1]='' bay_mode[1]=''
 printf "1 $((EPOCHSECONDS + 60))\n" > "$identify_file"

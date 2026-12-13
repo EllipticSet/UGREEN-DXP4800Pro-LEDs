@@ -1,5 +1,9 @@
 # Validation
 
+## Version 2.1.0
+
+Version 2.1.0 adds Colour per bay; the LED monitor reads the four bay colours, while the installer and kernel modules are unchanged from 2.0.0. The settings regressions cover the defaults and validation of the new keys, settings files without them, and the shell output. The monitor regression covers the bay colour for activity, standby and Identify with the option enabled and disabled. The preview regression covers the bay colours in the LED model and the return to Live state after edits are undone.
+
 ## Version 2.0.0
 
 Version 2.0.0 redesigns LED Settings; the LED monitor adds the `check-network` command and the time of the last connectivity check, while the installer and kernel modules are unchanged from 1.7.0. The preview regression covers the settings that show their indication while edited, and the LED model for every indication (activity, standby with and without breathing, SMART failure and Identify on the selected bay, shutdown, traffic, Internet unavailable), empty bays staying off, night levels with and without warnings at normal brightness, the Live state view of monitor modes, a stopped monitor and a missing driver, the caption text and the CSS timings matching the monitor (blink 500/500, identify 200/200, breath 1000/1000). Rendering checks cover the static figure on three tabs without JavaScript, the saved values and initial live state carried by the figure, addressable bay rows, one outline per illustrated tab, a single drive-group outline and content-based image/CSS/JavaScript cache keys.

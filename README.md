@@ -45,10 +45,10 @@ Releases follow `MAJOR.MINOR.PATCH`: patch versions contain fixes, minor version
 
 One image of the front panel serves the **Power LED**, **LAN LED** and **Drives LEDs** tabs. It highlights the LEDs of the active tab with an orange outline and dims the others; Drives LEDs uses one rounded rectangle around all four drive LEDs. On wide screens the image stays in view while the settings scroll. Selecting the power button, the LAN LED or a drive bay in the image opens its tab; a selected bay is also outlined and marked in the **Drives LEDs** tab. **Advanced Settings** shows no image.
 
-Two views are available above the image. LED Settings opens with **Live state** unless **Advanced Settings → Preview → Live state by default** is disabled; editing a setting switches to **Settings preview**, because Live state shows only saved values. Saving only this setting does not restart the LED monitor.
+Two views are available above the image. LED Settings opens with **Live state** unless **Advanced Settings → Preview → Live state by default** is disabled; editing a setting switches to **Settings preview**, because Live state shows only saved values. Live state returns when the edits are undone or discarded. Saving only this setting does not restart the LED monitor.
 
 - **Live state** shows the saved settings with the state reported by the running monitor, refreshed every 2 seconds: LAN connectivity, standby breathing, warnings, identification and night brightness. Each occupied bay shows its Unraid role (Parity, Disk 1 or the pool device name). Individual activity pulses are not shown in this view. When the monitor is stopped or the LED driver is missing, all LEDs are shown off.
-- **Settings preview** shows the values in the form, including unsaved edits, with the normal indication of the active tab: Power LED on, Internet available, and drive activity pulses in the Drives LEDs tab. Editing a setting that belongs to another indication shows that indication for 5 seconds: **Internet unavailable colour** shows Internet unavailable, **SMART failure colour** flashes the selected bay, **Standby breathing** shows standby, **Activity style** and **Activity pulse** show activity, and the night mode settings show night brightness. Empty and disabled bays stay off.
+- **Settings preview** shows the values in the form, including unsaved edits, with the normal indication of the active tab: Power LED on, Internet available, and drive activity pulses in the Drives LEDs tab. Editing a setting that belongs to another indication shows that indication for 5 seconds: **Internet unavailable colour** shows Internet unavailable, **SMART failure colour** flashes the selected bay, **Standby breathing** shows standby, **Activity style** and **Activity pulse** show activity, and the night mode settings show night brightness. Editing a bay colour selects that bay. Empty and disabled bays stay off.
 
 Animations use the monitor timings: shutdown and warnings flash 500 ms on and 500 ms off, Identify flashes 200 ms on and 200 ms off, and standby breathing fades in and out over 1 second each. When the operating system requests reduced motion, animations stop and the text below the image describes the state.
 
@@ -62,13 +62,21 @@ The **Power LED**, **LAN LED** and **Drives LEDs** tabs show a **Current state**
 
 - **Power LED**, above the settings: whether the LED monitor is running and which SMBus controller it uses, whether night mode is active, and the loaded LED driver and kernel.
 - **LAN LED**, above the settings: link state and speed, the interface in use, Internet availability and the time of the last connectivity check with its method, including a missing interface or default route. **Check now** runs a connectivity check immediately and reports the result; no check is started when the monitor is stopped or still starting, the LAN LED brightness is 0 or there is no network link, and the reason is shown. **Check now** is not offered when **Connectivity check** is set to **Always online when linked**.
-- **Drives LEDs**, above the settings: one card per drive bay, from left to right, with the Unraid role (Parity, Disk 1 or the pool device name), the state (Active, Standby, Warning, Empty, Disabled or Identifying), the mapped ATA port and drive, and an **Identify** button. Selecting a card marks the bay in the preview.
+- **Drives LEDs**, above the settings: one card per drive bay, from left to right, with the Unraid role (Parity, Disk 1 or the pool device name), the state (Active, Standby, Warning, Empty, Disabled or Identifying), the mapped ATA port and drive, the bay colour when **Colour per bay** is enabled, and an **Identify** button. Selecting a card marks the bay in the preview.
 
 When the monitor is stopped, the summaries report it; **Apply** restarts the monitor.
 
+### Colour per bay
+
+**Drives LEDs → Colours → Colour per bay** is disabled by default, and all four bays use **Healthy drive colour**. When it is enabled, **Healthy drive colour** is hidden and each bay card under **Drive bays** shows a colour picker for its bay, for example to tell parity and data drives apart. Each bay uses its own colour for activity, standby and identification; **SMART failure colour** stays shared, so warnings look the same on every bay. When the option is first enabled and the bay colours are still white, they start from the current **Healthy drive colour**.
+
+### New settings
+
+A setting added by an update is marked **New**, together with its tab, the first time LED Settings shows it. The mark disappears on the next visit or when the setting is changed. The browser stores which settings were shown, so another browser or device shows the mark once more.
+
 ### Drive-bay identification
 
-Each bay card in the **Drives LEDs** tab has an **Identify** button. The selected bay LED flashes quickly at full brightness in the healthy drive colour for 30 seconds, so the drive can be located before it is replaced. Normal indication, including any warning that occurred meanwhile, resumes afterwards. Selecting another bay ends the current identification.
+Each bay card in the **Drives LEDs** tab has an **Identify** button. The selected bay LED flashes quickly at full brightness in the bay's healthy colour for 30 seconds, so the drive can be located before it is replaced. Normal indication, including any warning that occurred meanwhile, resumes afterwards. Selecting another bay ends the current identification.
 
 ## Compatibility
 
@@ -91,7 +99,7 @@ The plugin uses Intel SMBus I801 and the `led-ugreen` module with `write_protoco
 
 - Four native Unraid tabs: **Power LED**, **LAN LED**, **Drives LEDs**, and **Advanced Settings**. One **Apply** saves the changes made in all tabs, and an Apply bar lists the tabs with unsaved changes. Each tab has its own restore-defaults control, with help available by clicking a setting name.
 - One front-panel image for the Power LED, LAN LED and Drives LEDs tabs, with a clickable power button, LAN LED and drive bays, a Settings preview that shows the indication of the setting being edited and a Live state view of the running monitor, including the Unraid role of each bay.
-- Adjustable colours with preset swatches, and brightness sliders shown as percentages in 10% steps or as raw controller values. The default brightness is 70%.
+- Adjustable colours with preset swatches, optionally a different healthy colour for each drive bay, and brightness sliders shown as percentages in 10% steps or as raw controller values. The default brightness is 70%.
 - Optional night mode that lowers or turns off the LEDs during a daily period, with warnings kept at normal brightness by default and a timeline of the night period.
 - Power indication and blinking during shutdown; LAN activity with configurable connectivity checks; drive activity pulses, standby breathing and warning indications.
 - Adjustable drive-bay mapping and monitoring intervals. SMART checks run separately from activity sampling and do not wake sleeping drives.

@@ -41,6 +41,11 @@ CONNECTIVITY_URL='https://unraid.net/'
 CONNECTIVITY_FALLBACK_URL='https://ai.ugreen.com/'
 CONNECTIVITY_INTERVAL=60
 DISK_COLOR='255 255 255'
+DISK_COLOR_PER_BAY=0
+DISK_COLOR_BAY1='255 255 255'
+DISK_COLOR_BAY2='255 255 255'
+DISK_COLOR_BAY3='255 255 255'
+DISK_COLOR_BAY4='255 255 255'
 DISK_COLOR_FAILED='255 165 0'
 DISK_BRIGHTNESS=179
 DISK_STANDBY_BREATHING=1
@@ -383,8 +388,17 @@ disk_signature() {
   signature_out="${counters[2]}:${counters[6]}"
 }
 
+# Store in $1 the healthy colour of bay $2: its own colour when Colour per bay is enabled.
+bay_color() {
+  local -n color_out=$1
+  local key=DISK_COLOR_BAY$2
+  color_out=$DISK_COLOR
+  [[ $DISK_COLOR_PER_BAY == 1 && -n ${!key:-} ]] && color_out=${!key}
+  return 0
+}
+
 set_bay_mode() {
-  local bay=$1 mode=$2 path lighting_mode brightness warning=0
+  local bay=$1 mode=$2 path lighting_mode brightness warning=0 color
   [[ $mode != failed ]] || warning=1
   led_level brightness "$DISK_BRIGHTNESS" "$warning"
   lighting_mode=$mode
@@ -394,6 +408,7 @@ set_bay_mode() {
   # An identified bay keeps flashing; its mode is applied when identification ends.
   if [[ $bay == "${identify_bay:-}" ]]; then bay_mode[$bay]=$mode; bay_light[$bay]=''; return 0; fi
   path=$leds_root/disk$bay
+  bay_color color "$bay"
   printf 'none\n' > "$path/trigger"
   case $lighting_mode in
     off)
@@ -408,11 +423,11 @@ set_bay_mode() {
           printf '1\n' > "$path/invert"
           printf '1\n' > "$path/delay_on"
           printf '%s\n' "$DISK_PULSE_MS" > "$path/delay_off"
-          printf '%s\n' "$DISK_COLOR" > "$path/color"
+          printf '%s\n' "$color" > "$path/color"
           printf '%s\n' "$brightness" > "$path/brightness"
           printf 'none\n' > "$path/blink_type" ;;
         dark)
-          printf '%s\n' "$DISK_COLOR" > "$path/color"
+          printf '%s\n' "$color" > "$path/color"
           printf '0\n' > "$path/brightness"
           printf 'oneshot\n' > "$path/trigger"
           printf '0\n' > "$path/invert"
@@ -427,7 +442,7 @@ set_bay_mode() {
       esac ;;
     standby)
       printf '%s\n' "$brightness" > "$path/brightness"
-      printf '%s\n' "$DISK_COLOR" > "$path/color"
+      printf '%s\n' "$color" > "$path/color"
       printf 'breath 1000 1000\n' > "$path/blink_type" ;;
     failed)
       printf '%s\n' "$brightness" > "$path/brightness"
@@ -582,7 +597,7 @@ poll_disk_activity() {
 
 # Flash one bay LED quickly so the drive can be located; normal state returns afterwards.
 check_identify() {
-  local bay='' until=0 path
+  local bay='' until=0 path color
   [[ ! -f $identify_file ]] || read -r bay until < "$identify_file" || true
   if [[ $bay =~ ^[1-4]$ && $until =~ ^[0-9]+$ ]] && (( EPOCHSECONDS < until )); then
     [[ $bay != "${identify_bay:-}" ]] || return 0
@@ -590,7 +605,8 @@ check_identify() {
     identify_bay=$bay
     path=$leds_root/disk$bay
     printf 'none\n' > "$path/trigger"
-    printf '%s\n' "$DISK_COLOR" > "$path/color"
+    bay_color color "$bay"
+    printf '%s\n' "$color" > "$path/color"
     printf '255\n' > "$path/brightness"
     printf 'blink 200 200\n' > "$path/blink_type"
     log "disk$bay: identify for $((until - EPOCHSECONDS)) seconds."
