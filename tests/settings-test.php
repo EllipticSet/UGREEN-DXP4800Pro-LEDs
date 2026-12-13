@@ -76,7 +76,7 @@ $bad['CONNECTIVITY_METHOD'] = 'shell';
 check(isset($errors['NETWORK_INTERFACE'], $errors['POWER_COLOR'], $errors['CONNECTIVITY_METHOD']),
     'Injected interface, colour and connectivity method must fail.');
 foreach (array_keys(ugreen_pro_defaults()) as $key) {
-    if (!str_contains($key, 'COLOR')) continue;
+    if (!ugreen_pro_is_colour_key($key)) continue;
     foreach (['#000000', 'transparent', '#ff000000', 'rgba(255,0,0,0)'] as $colour) {
         $candidate = ugreen_pro_defaults(); $candidate[$key] = $colour;
         [, $colourErrors] = ugreen_pro_validate($candidate);
@@ -98,7 +98,7 @@ ob_start();
 require_once __DIR__ . '/../src/web/settings-controller.php';
 foreach (array_keys(ugreen_pro_groups()) as $ugreenTab) require __DIR__ . '/../src/web/settings.php';
 $html = ob_get_clean();
-check(substr_count($html, 'type="color"') === 5, 'Five native colour pickers must render.');
+check(substr_count($html, 'type="color"') === 9, 'Nine native colour pickers must render.');
 check(str_contains($html, 'name="DISK_ACTIVITY_STYLE"'), 'Activity style selector must render.');
 check(strpos($html, 'name="DISK_BRIGHTNESS"') < strpos($html, 'name="DISK_STANDBY_BREATHING"') && strpos($html, 'name="DISK_STANDBY_BREATHING"') < strpos($html, 'name="DISK_ACTIVITY_STYLE"'), 'Breathing selector must appear between brightness and activity style.');
 check(str_contains($html, 'value="test-token"'), 'Unraid CSRF token must be included.');
@@ -168,3 +168,25 @@ file_put_contents($file, ugreen_pro_render_settings($night) . "NIGHT_BRIGHTNESS=
 $loaded = ugreen_pro_read_settings($file); unlink($file);
 check($loaded['NIGHT_START'] === '22:30' && $loaded['NIGHT_MODE'] === '1' && $loaded['NIGHT_BRIGHTNESS'] === '51', 'Night settings must load; percentage mode rounds night brightness.');
 echo "Night mode settings validate, render and reload.\n";
+
+// Colour per bay: disabled by default, bay colours hidden until enabled, older files load the defaults.
+$defaults = ugreen_pro_defaults();
+check($defaults['DISK_COLOR_PER_BAY'] === '0' && $defaults['DISK_COLOR_BAY1'] === '#ffffff' && !ugreen_pro_is_colour_key('DISK_COLOR_PER_BAY') && ugreen_pro_is_colour_key('DISK_COLOR_BAY4'), 'Colour per bay defaults changed.');
+$bays = $defaults; $bays['DISK_COLOR_PER_BAY'] = '1'; $bays['DISK_COLOR_BAY2'] = '#3BA8FF';
+[$bays, $errors] = ugreen_pro_validate($bays);
+check($errors === [] && $bays['DISK_COLOR_BAY2'] === '#3ba8ff', 'Valid bay colours rejected: ' . json_encode($errors));
+$rendered = ugreen_pro_render_settings($bays);
+check(str_contains($rendered, "DISK_COLOR_PER_BAY=1\nDISK_COLOR_BAY1='255 255 255'\nDISK_COLOR_BAY2='59 168 255'\n"), 'Bay colours must render as shell values.');
+$bad = $bays; $bad['DISK_COLOR_PER_BAY'] = 'yes';
+check(isset(ugreen_pro_validate($bad)[1]['DISK_COLOR_PER_BAY']), 'Invalid Colour per bay accepted.');
+$file = tempnam(__DIR__, 'bays-');
+file_put_contents($file, $rendered);
+$loaded = ugreen_pro_read_settings($file);
+file_put_contents($file, "DISK_COLOR='0 255 0'\n");
+$older = ugreen_pro_read_settings($file); unlink($file);
+check($loaded['DISK_COLOR_BAY2'] === '#3ba8ff' && $loaded['DISK_COLOR_PER_BAY'] === '1', 'Bay colours must reload.');
+check($older['DISK_COLOR'] === '#00ff00' && $older['DISK_COLOR_PER_BAY'] === '0' && $older['DISK_COLOR_BAY3'] === '#ffffff', 'Settings files without bay colours must load the defaults.');
+check(substr_count($html, '<div class="nas-bay-colour" data-show-when="DISK_COLOR_PER_BAY=1" hidden>') === 4 && str_contains($html, 'data-show-when="DISK_COLOR_PER_BAY=0">'), 'Bay colours must start hidden in the bay cards and Healthy drive colour visible while Colour per bay is disabled.');
+check(substr_count($html, 'form="ugreen-form-drives"') === 4 && str_contains($html, 'id="ugreen-form-drives"') && !str_contains($html, 'id="ugreen-label-DISK_COLOR_BAY1"'), 'Bay colours must sit in the bay cards and belong to the Drives LEDs form.');
+check(substr_count($html, 'data-new-feature="2.1.0-per-bay-colours"') === 1, 'Colour per bay must be marked as new.');
+echo "Colour per bay settings validate, render and reload.\n";

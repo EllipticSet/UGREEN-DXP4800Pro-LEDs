@@ -37,6 +37,21 @@ DISK_ACTIVITY_STYLE=solid
 set_bay_mode 1 active
 assert_file "$test_root/disk1/invert" 1
 assert_file "$test_root/disk1/brightness" 179
+# Colour per bay: each bay uses its own healthy colour; warnings keep the shared colour.
+assert_file "$test_root/disk1/color" '255 255 255'
+DISK_COLOR_PER_BAY=1 DISK_COLOR_BAY1='59 168 255' DISK_COLOR_BAY2='34 197 94'
+set_bay_mode 1 standby >/dev/null
+assert_file "$test_root/disk1/color" '59 168 255'
+set_bay_mode 2 active >/dev/null
+assert_file "$test_root/disk2/color" '34 197 94'
+set_bay_mode 2 failed >/dev/null
+assert_file "$test_root/disk2/color" '255 165 0'
+DISK_COLOR_PER_BAY=0
+set_bay_mode 1 active >/dev/null
+assert_file "$test_root/disk1/color" '255 255 255'
+unset 'bay_mode[1]' 'bay_mode[2]'
+DISK_COLOR_BAY1='255 255 255' DISK_COLOR_BAY2='255 255 255'
+echo 'Colour per bay applies the bay colour to activity and standby.'
 # A sleeping disk is not woken by the SMART request.
 smartctl() { [[ $1 == -n && $2 == standby,0 && $3 == -H && $4 == -A && $5 == -j ]] || exit 1; printf '%s' "$smart_json"; }
 timeout() { shift; "$@"; }

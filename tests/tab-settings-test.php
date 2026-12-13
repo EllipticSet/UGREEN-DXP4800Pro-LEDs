@@ -67,7 +67,8 @@ $lan = array_column(ugreen_pro_groups()['LAN LED'], 0);
 foreach (['CONNECTIVITY_METHOD', 'CONNECTIVITY_URL', 'CONNECTIVITY_FALLBACK_URL', 'CONNECTIVITY_INTERVAL'] as $key) {
     check(in_array($key, $advanced, true) && !in_array($key, $lan, true), 'Connectivity ownership incorrect.');
 }
-check(substr_count($html, 'class="nas-help-toggle"') === count(ugreen_pro_defaults()), 'Each field must have click help.');
+// The four bay colours sit in the bay cards, labelled by their card.
+check(substr_count($html, 'class="nas-help-toggle"') === count(ugreen_pro_defaults()) - 4, 'Each field must have click help.');
 check(!str_contains($html, '<label for='), 'Setting labels must not activate colour inputs.');
 check(!str_contains($html, '<span>UGREEN DXP4800 Pro</span>'), 'Old image caption remains.');
 
@@ -89,11 +90,12 @@ check(isset($mappingSection[1]) && str_contains($mappingSection[1], 'name="DISK_
 check(substr_count($advancedHtml, 'data-night-field hidden') === 4, 'Night settings must be hidden while night mode is disabled.');
 
 check(!preg_match('/class="inline_help nas-inline-help"[^>]* hidden/', $html), 'Native animated help must not be blocked by hidden.');
-check(substr_count($html, 'style="display:none"') === count(ugreen_pro_defaults()) + 2, 'Each native help panel must start collapsed.');
+$cardFields = 4;
+check(substr_count($html, 'style="display:none"') === count(ugreen_pro_defaults()) - $cardFields + 2, 'Each native help panel must start collapsed.');
 
-check(preg_match_all('/<dl class="field"[ >]/', $html) === count(ugreen_pro_defaults()), 'Each setting must use the native definition-list structure.');
+check(preg_match_all('/<dl class="field"[ >]/', $html) === count(ugreen_pro_defaults()) - $cardFields, 'Each setting must use the native definition-list structure.');
 preg_match_all('/<\/dl>\s*<blockquote class="inline_help nas-inline-help"/', $html, $nativePairs);
-check(count($nativePairs[0]) === count(ugreen_pro_defaults()), 'Native help must immediately follow its definition list.');
+check(count($nativePairs[0]) === count(ugreen_pro_defaults()) - $cardFields, 'Native help must immediately follow its definition list.');
 
 // Resource URLs must follow content changes, even when a release version is reused.
 foreach (['settings.css', 'settings.js', 'images/nas-front.png'] as $asset) {
@@ -217,7 +219,7 @@ $html = '';
 ob_start();
 foreach (array_keys(ugreen_pro_groups()) as $ugreenTab) require __DIR__ . '/../src/web/settings.php';
 $html = ob_get_clean();
-check(substr_count($html, 'name="ugreen_pro_groups" value=""') === 4 && substr_count($html, 'class="nas-front-form" data-group="') === 4, 'Each tab form must carry its group for the shared Apply.');
+check(substr_count($html, 'name="ugreen_pro_groups" value=""') === 4 && preg_match_all('/class="nas-front-form" id="ugreen-form-[a-z]+" data-group="/', $html) === 4, 'Each tab form must carry its group for the shared Apply.');
 check(str_contains(file_get_contents(__DIR__ . '/../src/web/settings.php'), 'data-action="<?='), 'Notices must name their action for the Apply bar.');
 check(!str_contains($html, 'data-saved-value='), 'Saved values must not be repeated when the form shows them.');
 // A rejected Apply shows the submitted values; fields that differ from the saved
@@ -243,7 +245,8 @@ check(ugreen_pro_defaults()['PREVIEW_LIVE_DEFAULT'] === '1' && ugreen_pro_page_o
 $preview = ugreen_pro_defaults(); $preview['PREVIEW_LIVE_DEFAULT'] = '2';
 check(isset(ugreen_pro_validate($preview)[1]['PREVIEW_LIVE_DEFAULT']), 'Invalid default view accepted.');
 check(substr_count($html, 'data-start-mode="live"') === 3, 'The preview must open with the configured view.');
-check(str_contains($source, "[['live', 'Live state'], ['preview', 'Settings preview']]") && !str_contains($source, 'localStorage'), 'Live state comes first and the setting replaces the remembered view.');
-check(str_contains($source, "event.target.name !== 'PREVIEW_LIVE_DEFAULT') view.mode = 'preview'"), 'An edit must switch to Settings preview.');
+check(str_contains($source, "[['live', 'Live state'], ['preview', 'Settings preview']]") && !str_contains($source, 'ugreen-pro-preview-mode'), 'Live state comes first and the setting replaces the remembered view.');
+check(str_contains($source, "event.target.name !== 'PREVIEW_LIVE_DEFAULT'") && str_contains($source, "if (edit && view.mode === 'live') { view.mode = 'preview'; autoPreview = true; }"), 'An edit must switch to Settings preview.');
+check(str_contains($source, "!window.UgreenApply.dirtyForms().length) { view.mode = 'live'; autoPreview = false; }"), 'Live state must return once the edits are undone or discarded.');
 check(str_contains(file_get_contents(__DIR__ . '/../src/web/settings-controller.php'), '!array_diff($changed, ugreen_pro_page_only_keys())'), 'Saving only page settings must skip the monitor restart.');
 echo "One Apply saves several tabs in page order and rejects unknown tabs.\n";
