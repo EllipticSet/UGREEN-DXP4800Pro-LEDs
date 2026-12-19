@@ -1,5 +1,9 @@
 # Validation
 
+## Version 2.1.1
+
+Version 2.1.1 supports Unraid 7.4.2-rc.1 and retains support for Unraid 7.3.2, 7.3.3, 7.3.4, 7.4.0 and 7.4.1. Unraid builds `6.18.68-Unraid` with GCC 16.2.0 and binutils 2.47, and the corresponding ich777 archive contains only the Unraid configuration, `System.map`, patches and `drivers/md` sources. The kernel tree is therefore reconstructed from the pinned upstream stable commit `a3c82e3f4eda6662daba4bc5b67b4078cc76aa60` (`v6.18.68`) with those additions applied, and built with GCC 16.2.0 in Ubuntu 26.10. The reconstructed configuration matches the Unraid configuration except for values detected from the build host (compiler banner, Rust and pahole), and the exported kernel symbols match the Unraid `System.map`. Applied to `v6.18.67`, the same procedure reproduces the sources of the full `6.18.67-Unraid` archive. The LED module was built from that tree with the existing hardening patch; vermagic is `6.18.68-Unraid SMP preempt mod_unload`. Compared with `6.18.64-Unraid`, the I2C and LED kernel configuration is unchanged, and the Intel I801 SMBus driver, I2C core, I2C SMBus and LED class sources and the I2C and LED headers are identical. The settings interface, installer, LED monitor and existing kernel modules are unchanged from 2.1.0.
+
 ## Version 2.1.0
 
 Version 2.1.0 adds Colour per bay; the LED monitor reads the four bay colours, while the installer and kernel modules are unchanged from 2.0.0. The settings regressions cover the defaults and validation of the new keys, settings files without them, and the shell output. The monitor regression covers the bay colour for activity, standby and Identify with the option enabled and disabled. The preview regression covers the bay colours in the LED model and the return to Live state after edits are undone.

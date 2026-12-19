@@ -9,12 +9,13 @@ checksum=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from pack
 [[ -n $checksum ]] || { echo "Unsupported build target: $kernel" >&2; exit 1; }
 printf '%s  %s\n' "$checksum" "$archive" | sha256sum -c -
 build=$(mktemp -d "$root/build/module.XXXXXX")
-mkdir "$build/kernel" "$build/led"
-tar -xJf "$archive" -C "$build/kernel"
+mkdir "$build/led"
+bash "$root/build/prepare-kernel-tree.sh" "$archive" "$kernel" "$build/kernel"
+# Use the GCC major release that built the Unraid kernel.
+config_gcc=$(sed -n 's/^CONFIG_GCC_VERSION=\([0-9]*\)[0-9]\{4\}$/\1/p' "$build/kernel/.config")
+[[ $(gcc -dumpversion | cut -d. -f1) == "$config_gcc" ]] || { echo "$kernel was built with GCC $config_gcc; the default gcc is $(gcc -dumpfullversion)." >&2; exit 1; }
 cp -R "$root/vendor/kmod" "$build/led/"
 (cd "$build/led" && patch -p1 < "$root/vendor/led-ugreen-hardening.patch")
-[[ $(make -s -C "$build/kernel" kernelrelease) == "$kernel" ]]
-[[ -s $build/kernel/Module.symvers ]]
 make -C "$build/kernel" modules_prepare
 make -C "$build/kernel" -j"${JOBS:-4}" M="$build/led/kmod" modules
 [[ $(modinfo -F vermagic "$build/led/kmod/led-ugreen.ko") == "$kernel "* ]]
@@ -25,4 +26,6 @@ if [[ -n ${3:-} ]]; then
   cp "$build/rebuilt-led-ugreen.ko" "$3/led-ugreen.ko"
   (cd "$3" && sha256sum led-ugreen.ko > led-ugreen.ko.sha256)
   printf 'kernel=%s\nkernel_archive_sha256=%s\ncompiler=%s\nled_patch_sha256=%s\n' "$kernel" "$checksum" "$(gcc -dumpfullversion)" "$(sha256sum "$root/vendor/led-ugreen-hardening.patch" | cut -d ' ' -f1)" > "$3/BUILD_INFO"
+  upstream=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from package_manifest import KERNEL_UPSTREAM_COMMIT as c; print(c.get(sys.argv[2], ""))' "$root/build" "$kernel")
+  [[ -z $upstream ]] || printf 'upstream_commit=%s\n' "$upstream" >> "$3/BUILD_INFO"
 fi

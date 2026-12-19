@@ -84,7 +84,7 @@ Each bay card in the **Drives LEDs** tab has an **Identify** button. The selecte
 | --- | --- |
 | NAS | UGREEN DXP4800 Pro |
 | Unraid | 7.3.2+ |
-| Kernel | `6.18.38-Unraid` (Unraid 7.3.2), `6.18.54-Unraid` (Unraid 7.3.3), `6.18.58-Unraid` (Unraid 7.3.4), `6.18.60-Unraid` (Unraid 7.4.0) or `6.18.64-Unraid` (Unraid 7.4.1) |
+| Kernel | `6.18.38-Unraid` (Unraid 7.3.2), `6.18.54-Unraid` (Unraid 7.3.3), `6.18.58-Unraid` (Unraid 7.3.4), `6.18.60-Unraid` (Unraid 7.4.0), `6.18.64-Unraid` (Unraid 7.4.1) or `6.18.68-Unraid` (Unraid 7.4.2-rc.1) |
 
 The installer checks the NAS model through DMI and requires an exact match between the running kernel and a bundled LED module. Unraid 7.3.2 or later is required, but the only supported kernels are those listed above. Prereleases (alpha, beta and release candidates) pass the version check when their kernel matches a bundled module; a prerelease counts as earlier than its release, so prereleases of 7.3.2 are not supported. All modules are included; the installer selects the correct one automatically, including after an Unraid upgrade or rollback.
 
@@ -290,6 +290,6 @@ The original driver's [DXP4800 Pro report](https://github.com/miskcoo/ugreen_led
 
 `i2c-tools` 4.3 is redistributed from ich777 with SHA-256 `9730e890d81743f4827715ae38019715fe8252c9bc6d95af4b5f64339238106c`. Its official source archive is included; see the archive's COPYING and LICENSE files for component-specific terms.
 
-[`build/package.py`](build/package.py) regenerates the offline package without changing the host. Rebuilding the kernel module requires Linux x86_64, the exact Unraid kernel source and the tools described in [`build/build-module.sh`](build/build-module.sh).
+[`build/package.py`](build/package.py) regenerates the offline package without changing the host. Rebuilding the kernel module requires Linux x86_64, the exact Unraid kernel source, the GCC major release that built the Unraid kernel and the tools described in [`build/build-module.sh`](build/build-module.sh) and [`build/prepare-kernel-tree.sh`](build/prepare-kernel-tree.sh).
 
 </details>
