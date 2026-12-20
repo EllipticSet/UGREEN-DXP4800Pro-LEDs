@@ -108,6 +108,22 @@ exec /bin/grep "$@"
             self.assertIn('LAB ONLY', result.stderr)
 
     @unittest.skipUnless(LINUX, 'Requires Linux Bash 4+')
+    def test_missing_simulator_module_is_skipped_only_at_startup(self):
+        env = self.mock_bin()
+        bin_dir = self.root / 'bin'
+        (bin_dir / 'uname').write_text('#!/bin/bash\necho 6.18.99-Unraid\n')
+        (bin_dir / 'pgrep').write_text('#!/bin/bash\n[[ ${TEST_EMHTTPD:-0} == 1 ]]\n')
+        for tool in ('uname', 'pgrep'):
+            (bin_dir / tool).chmod(0o755)
+        script = self.stage / 'install.sh'
+        boot = subprocess.run(['bash', str(script), str(self.stage)], env=env, capture_output=True, text=True)
+        self.assertEqual(boot.returncode, 0, boot.stderr)
+        self.assertIn('No simulator module for kernel 6.18.99-Unraid: the emulated MCU is not loaded.', boot.stdout)
+        manual = subprocess.run(['bash', str(script), str(self.stage)], env=dict(env, TEST_EMHTTPD='1'), capture_output=True, text=True)
+        self.assertEqual(manual.returncode, 1)
+        self.assertIn('No simulator module for kernel 6.18.99-Unraid.', manual.stderr)
+
+    @unittest.skipUnless(LINUX, 'Requires Linux Bash 4+')
     def test_smartctl_shim_forces_only_the_monitor_query(self):
         sys_block = self.root / 'sys/block/sdb'
         sys_block.mkdir(parents=True)

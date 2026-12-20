@@ -99,6 +99,13 @@ with a new kernel, installation therefore stops with
 `No packaged LED module for kernel KERNEL` until a production release candidate
 that bundles `led-ugreen.ko` for that kernel is passed with `--plugin`.
 
+At system startup after an Unraid upgrade to a kernel without a simulator
+module, the LAB step skips the emulated MCU instead of failing, and the
+production step then installs without LED control (production 1.6.5 or later).
+The plugin therefore stays in the list of installed plugins, as on the NAS,
+instead of moving to Plugin File Install Errors. A manual installation on such a
+kernel still fails.
+
 ### Build and install
 
 For a kernel without a committed simulator module, run the **Beta laboratory**
@@ -141,6 +148,7 @@ and the production preflight, is shown on the Plugins page. Common messages:
 | `LAB ONLY: no hypervisor detected; refusing to run on physical hardware.` | Package started outside a VM | Install only in the test VM |
 | `LAB ONLY: this package is restricted to the configured test VM.` | VM UUID differs from `--vm-uuid` | Rebuild with the libvirt `<uuid>` of this VM |
 | `No simulator module for kernel KERNEL.` | No `ugreen-mcu-sim.ko` for the running kernel | Build the module and rebuild the package |
+| `No simulator module for kernel KERNEL: the emulated MCU is not loaded.` | Startup on a kernel without `ugreen-mcu-sim.ko`; the plugin stays installed without LED control | Build the module and rebuild the package |
 | `No packaged LED module for kernel KERNEL.` | The production plugin bundles no LED driver for the running kernel | Use a supported kernel or pass a release candidate with `--plugin` |
 | `Cannot determine Unraid version.` | Production plugin earlier than 1.6.2 on a prerelease | Combine a production plugin 1.6.2 or later |
 | `An I2C device already exists at 0x3a (...); reboot the VM first.` | Address already in use after a previous installation | Reboot the VM and install again |

@@ -9,6 +9,13 @@ lab_mcu_guard
 kernel=$(uname -r)
 module=$root/modules/$kernel/ugreen-mcu-sim.ko
 if [[ ! -f $module ]]; then
+  # At system startup (before emhttpd starts), as the production installer does for a
+  # missing LED driver: skip the simulator so the production step can still install
+  # without LED control and Unraid does not move the plugin to Plugin File Install Errors.
+  if ! pgrep -x emhttpd >/dev/null; then
+    echo "No simulator module for kernel $kernel: the emulated MCU is not loaded. Rebuild this package for the running kernel."
+    exit 0
+  fi
   echo "No simulator module for kernel $kernel. Build it with lab/mcu-sim/build-module.sh and rebuild this package." >&2
   exit 1
 fi
