@@ -1,0 +1,4 @@
+kernel=6.18.68-Unraid
+kernel_archive_sha256=c13d1032ab6eb0c2e446367789686c3e0af9207a45a3e35de515210976912f5e
+compiler=14.3.0
+led_patch_sha256=c485d068902d9e7d7a81f5199cebc6ec31fa48d3d686bca89f4f77fe40faf3ee
