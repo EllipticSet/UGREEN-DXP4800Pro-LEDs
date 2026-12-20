@@ -290,6 +290,6 @@ The original driver's [DXP4800 Pro report](https://github.com/miskcoo/ugreen_led
 
 `i2c-tools` 4.3 is redistributed from ich777 with SHA-256 `9730e890d81743f4827715ae38019715fe8252c9bc6d95af4b5f64339238106c`. Its official source archive is included; see the archive's COPYING and LICENSE files for component-specific terms.
 
-[`build/package.py`](build/package.py) regenerates the offline package without changing the host. Rebuilding the kernel module requires Linux x86_64, the exact Unraid kernel source, the GCC major release that built the Unraid kernel and the tools described in [`build/build-module.sh`](build/build-module.sh) and [`build/prepare-kernel-tree.sh`](build/prepare-kernel-tree.sh).
+[`build/package.py`](build/package.py) regenerates the offline package without changing the host. Rebuilding the kernel module requires Linux x86_64, the exact Unraid kernel source and the tools described in [`build/build-module.sh`](build/build-module.sh).
 
 </details>

@@ -8,13 +8,7 @@ KERNEL_ARCHIVE_SHA256 = {
     '6.18.58-Unraid': 'da2ae45037a7f8049bbc9eeb306cf5385f59216c8c055c6ee827d243b016e962',
     '6.18.60-Unraid': 'a623319a2651767adcb7551dc356676830c89f77a4909722876c874e3829bbdd',
     '6.18.64-Unraid': '177852d0a1abafdf56074262ada1cec1daba55144ef2182b5455df6db15fa7d7',
-    '6.18.68-Unraid': 'fd0e37d8becae2557297276966dc14cc40cba196d96763642f83f157c09e2860',
-}
-# Archives that contain only the Unraid additions (configuration, System.map,
-# patches and drivers/md sources). build/prepare-kernel-tree.sh applies them to
-# this upstream stable commit (github.com/gregkh/linux) and builds the kernel.
-KERNEL_UPSTREAM_COMMIT = {
-    '6.18.68-Unraid': 'a3c82e3f4eda6662daba4bc5b67b4078cc76aa60',
+    '6.18.68-Unraid': 'c13d1032ab6eb0c2e446367789686c3e0af9207a45a3e35de515210976912f5e',
 }
 KERNELS = tuple(KERNEL_ARCHIVE_SHA256)
 PREBUILT_KERNEL = '6.18.38-Unraid'

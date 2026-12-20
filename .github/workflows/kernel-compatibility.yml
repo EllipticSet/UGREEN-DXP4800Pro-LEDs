@@ -18,8 +18,6 @@ jobs:
           sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100
           sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100
       - name: Compile rebuilt modules against the pinned Unraid kernels
-        env:
-          KERNEL_TOOLCHAIN_IMAGE: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd
         run: |
           python3 tests/module-source-test.py
           patch_sha=$(sha256sum vendor/led-ugreen-hardening.patch | cut -d ' ' -f1)
@@ -28,17 +26,7 @@ jobs:
             module_dir="vendor/modules/$kernel"
             if [ ! -f "$module_dir/led-ugreen.ko" ] || ! grep -qx "led_patch_sha256=$patch_sha" "$module_dir/BUILD_INFO"; then
               curl --fail --location --retry 3 "https://github.com/ich777/unraid_kernel/releases/download/$kernel/linux-$kernel.tar.xz" -o "$RUNNER_TEMP/kernel.tar.xz"
-              gcc_major=$(tar -xJOf "$RUNNER_TEMP/kernel.tar.xz" ./.config | sed -n 's/^CONFIG_GCC_VERSION=\([0-9]*\)[0-9]\{4\}$/\1/p')
-              if [ "$gcc_major" = 14 ]; then
-                bash build/build-module.sh "$RUNNER_TEMP/kernel.tar.xz" "$kernel" "$module_dir"
-              else
-                # Ubuntu 26.04 has no GCC 16 release; Ubuntu 26.10 provides the GCC of newer Unraid kernels.
-                docker run --rm -v "$PWD:/work" -v "$RUNNER_TEMP:/runner" -w /work -e JOBS="$(nproc)" "$KERNEL_TOOLCHAIN_IMAGE" bash -euo pipefail -c '
-                  apt-get update -qq
-                  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "gcc-$0" make bc bison flex perl python3 git ca-certificates patch xz-utils cpio kmod libssl-dev libelf-dev
-                  update-alternatives --install /usr/bin/gcc gcc "/usr/bin/gcc-$0" 100
-                  bash build/build-module.sh /runner/kernel.tar.xz "$1" "$2"' "$gcc_major" "$kernel" "$module_dir"
-              fi
+              bash build/build-module.sh "$RUNNER_TEMP/kernel.tar.xz" "$kernel" "$module_dir"
             fi
             (cd "$module_dir" && sha256sum -c led-ugreen.ko.sha256)
             test "$(modinfo -F vermagic "$module_dir/led-ugreen.ko" | cut -d ' ' -f1)" = "$kernel"
