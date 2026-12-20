@@ -1,5 +1,5 @@
 from pathlib import Path
-import tempfile,subprocess,os
+import tempfile,subprocess,os,pty
 project=Path(__file__).resolve().parent.parent
 import sys
 sys.path.insert(0, str(project/'build'))
@@ -41,13 +41,16 @@ with tempfile.TemporaryDirectory() as t:
 modinfo() {{ [[ $3 == '{bundle}/payload/usr/local/lib/ugreen-pro-leds/{kernel}/led-ugreen.ko' ]] || return 1; echo '{module_kernel or kernel} SMP'; }}
 i2cget() {{ return 0; }}
 php() {{ if [[ $(cat "$2") == CUSTOM* ]]; then echo 'DISK_ATA_PORTS=(4 3 2 1)'; else cat "$2"; fi; }}
-upgradepkg() {{ [[ $3 == '{bundle}/{PKG}.txz' && -f $3 ]] || return 4; {update_web} printf '%s\\n' '#!/bin/bash' 'device_on_ata_port() {{ [[ " {occupied} " == *" $1 "* ]] || return 1; printf "sd%s\\n" "$1"; }}' '[[ ${{BASH_SOURCE[0]}} != $0 ]] || {{ [[ $1 != start ]] || exit {1 if fail else 0}; }}' > '{monitor}'; chmod +x '{monitor}'; }}
+upgradepkg() {{ [[ $3 == '{bundle}/{PKG}.txz' && -f $3 ]] || return 4; [[ ! -t 0 ]] || return 6; {update_web} printf '%s\\n' '#!/bin/bash' 'device_on_ata_port() {{ [[ " {occupied} " == *" $1 "* ]] || return 1; printf "sd%s\\n" "$1"; }}' '[[ ${{BASH_SOURCE[0]}} != $0 ]] || {{ [[ $1 != start ]] || exit {1 if fail else 0}; }}' > '{monitor}'; chmod +x '{monitor}'; }}
 removepkg() {{ return 0; }}
 rmmod() {{ [[ $1 == led_ugreen && ! -e '{base}/rmmod-fails' ]] || return 1; rm -rf '{machine}/sys/module/led_ugreen'; }}
 pgrep() {{ [[ $* == '-x emhttpd' ]] && return {0 if emhttpd else 1}; return 1; }}
 export -f uname modinfo i2cget php upgradepkg removepkg rmmod pgrep
 '''
-  return subprocess.run([bash,'-c',mocks+f'"{bash}" "{installer}" "{bundle}"'],capture_output=True,text=True)
+  # The Plugins window runs the installer with a terminal on stdin and no TERM.
+  primary,terminal=pty.openpty()
+  try:return subprocess.run([bash,'-c',mocks+f'"{bash}" "{installer}" "{bundle}"'],stdin=terminal,capture_output=True,text=True,env={k:v for k,v in os.environ.items() if k!='TERM'})
+  finally:os.close(primary);os.close(terminal)
  r=run();assert r.returncode==0,r.stderr+r.stdout
  assert config.read_text()=='CUSTOM=preserved\n'
  assert f'Installing UGREEN DXP4800 Pro LEDs {VERSION}' in r.stdout, r.stdout

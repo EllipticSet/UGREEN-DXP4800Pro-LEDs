@@ -1,5 +1,9 @@
 # Validation
 
+## Version 2.1.2
+
+Version 2.1.2 changes only the installer output. The Plugins window runs the installer with a terminal on standard input and without `TERM`, so `installpkg` and `upgradepkg` called `tput cols`, which failed, and the empty width then made `expr` fail. The installer now runs both package tools with standard input from `/dev/null`; the package tools then use their 80-column default and the log no longer contains `tput` or `expr` errors. The package banner and `PACKAGE DESCRIPTION` remain visible. The installation regression runs the installer with a terminal on standard input and without `TERM`, and fails if `upgradepkg` receives a terminal. The settings interface, LED monitor and kernel modules are unchanged from 2.1.1.
+
 ## Version 2.1.1
 
 Version 2.1.1 supports Unraid 7.4.2-rc.1 and retains support for Unraid 7.3.2, 7.3.3, 7.3.4, 7.4.0 and 7.4.1. The new module was built against the checksum-pinned `6.18.68-Unraid` archive, using the existing hardening patch. Unraid builds this kernel with GCC 16.2.0; the archive is built from the same configuration with GCC 14.2.0, and its exported kernel symbols match the Unraid `System.map`. Compared with `6.18.64-Unraid`, the I2C and LED kernel configuration is unchanged, and the Intel I801 SMBus driver, I2C core, I2C SMBus and LED class sources and the I2C and LED headers are identical. The settings interface, installer, LED monitor and existing kernel modules are unchanged from 2.1.0.

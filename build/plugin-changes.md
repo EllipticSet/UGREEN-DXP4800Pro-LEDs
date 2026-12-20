@@ -1,3 +1,6 @@
+###2.1.2
+- Remove the tput and expr error lines that the Slackware package tools printed in the Plugins window during installation and update, because the window sets no terminal type. The package banner and PACKAGE DESCRIPTION are still shown.
+
 ###2.1.1
 - Add Unraid 7.4.2-rc.1 support with a rebuilt driver for 6.18.68-Unraid.
 - Retain support for Unraid 7.3.2, 7.3.3, 7.3.4, 7.4.0 and 7.4.1.
