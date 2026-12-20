@@ -1,3 +1,7 @@
+###2.1.1
+- Add Unraid 7.4.2-rc.1 support with a rebuilt driver for 6.18.68-Unraid.
+- Retain support for Unraid 7.3.2, 7.3.3, 7.3.4, 7.4.0 and 7.4.1.
+
 ###2.1.0
 - Add Colour per bay in Drives LEDs, disabled by default: when enabled, each drive bay has its own healthy colour for activity, standby and Identify, chosen in its card under Drive bays. The SMART failure colour stays shared.
 - Mark settings added by an update as New, together with their tab, the first time LED Settings shows them.
