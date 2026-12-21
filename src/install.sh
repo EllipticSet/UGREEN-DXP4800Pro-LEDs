@@ -123,8 +123,11 @@ if (( ! driver_missing )) && [[ -d /sys/module/led_ugreen && -r /run/ugreen-pro-
     detail 'LED driver: the updated driver takes effect after a reboot.'
   fi
 fi
-# Package tools read the terminal width with tput when stdin is a terminal; the
-# Plugins window sets no TERM, so stdin comes from /dev/null to keep the log clean.
+# The package tools read the terminal width with "tput cols", which prints errors
+# in the Plugins window because TERM is not set there. upgradepkg skips tput when
+# stdin is not a terminal, installpkg does not: give both a fixed width.
+tput() { echo 80; }
+export -f tput
 # Reuse any existing i2cget instead of downgrading shared tools.
 if i2cget=$(command -v i2cget); then
   detail "i2c-tools: using existing $i2cget"
@@ -134,6 +137,7 @@ else
 fi
 # Show the native package banner and PACKAGE DESCRIPTION from slack-desc.
 upgradepkg --reinstall --install-new "$root/$package.txz" </dev/null
+unset -f tput
 step 5 'Verifying WebGUI files'
 # Refuse success if package installation left an old page or missing icons.
 web=usr/local/emhttp/plugins/UGREEN-DXP4800Pro-LEDs
