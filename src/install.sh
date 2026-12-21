@@ -123,15 +123,21 @@ if (( ! driver_missing )) && [[ -d /sys/module/led_ugreen && -r /run/ugreen-pro-
     detail 'LED driver: the updated driver takes effect after a reboot.'
   fi
 fi
+# The package tools read the terminal width with "tput cols", which prints errors
+# in the Plugins window because TERM is not set there. upgradepkg skips tput when
+# stdin is not a terminal, installpkg does not: give both a fixed width.
+tput() { echo 80; }
+export -f tput
 # Reuse any existing i2cget instead of downgrading shared tools.
 if i2cget=$(command -v i2cget); then
   detail "i2c-tools: using existing $i2cget"
 else
   detail 'i2c-tools: installing bundled i2c-tools 4.3'
-  installpkg "$root/i2c-tools-4.3-x86_64-1.txz" >/dev/null
+  installpkg "$root/i2c-tools-4.3-x86_64-1.txz" </dev/null >/dev/null
 fi
 # Show the native package banner and PACKAGE DESCRIPTION from slack-desc.
-upgradepkg --reinstall --install-new "$root/$package.txz"
+upgradepkg --reinstall --install-new "$root/$package.txz" </dev/null
+unset -f tput
 step 5 'Verifying WebGUI files'
 # Refuse success if package installation left an old page or missing icons.
 web=usr/local/emhttp/plugins/UGREEN-DXP4800Pro-LEDs
@@ -150,8 +156,11 @@ else
   cp "$root/settings.example.cfg" "$plugin/settings.cfg"
   detail "Default settings created: $plugin/settings.cfg"
 fi
-# Upgrade previous occupancy-based defaults to monitor all four bays.
-if mapping=$(grep -Eo '^DISK_ATA_PORTS=\([01] [02] [03] [04]\)$' "$plugin/settings.cfg"); then
+# Upgrade previous occupancy-based defaults to monitor all four bays. Settings
+# files written since 1.6.0 contain NIGHT_MODE; a zero there is a bay disabled
+# by the user. This script also runs at every system startup.
+if ! grep -q '^NIGHT_MODE=' "$plugin/settings.cfg" &&
+   mapping=$(grep -Eo '^DISK_ATA_PORTS=\([01] [02] [03] [04]\)$' "$plugin/settings.cfg"); then
   sed 's/^DISK_ATA_PORTS=.*/DISK_ATA_PORTS=(1 2 3 4)/' "$plugin/settings.cfg" > "$plugin/settings.cfg.tmp"
   mv "$plugin/settings.cfg.tmp" "$plugin/settings.cfg"
   mapping=${mapping#*(}

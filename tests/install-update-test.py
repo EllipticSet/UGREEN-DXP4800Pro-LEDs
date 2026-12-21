@@ -1,5 +1,5 @@
 from pathlib import Path
-import tempfile,subprocess,os
+import tempfile,subprocess,os,pty
 project=Path(__file__).resolve().parent.parent
 import sys
 sys.path.insert(0, str(project/'build'))
@@ -41,13 +41,17 @@ with tempfile.TemporaryDirectory() as t:
 modinfo() {{ [[ $3 == '{bundle}/payload/usr/local/lib/ugreen-pro-leds/{kernel}/led-ugreen.ko' ]] || return 1; echo '{module_kernel or kernel} SMP'; }}
 i2cget() {{ return 0; }}
 php() {{ if [[ $(cat "$2") == CUSTOM* ]]; then echo 'DISK_ATA_PORTS=(4 3 2 1)'; else cat "$2"; fi; }}
-upgradepkg() {{ [[ $3 == '{bundle}/{PKG}.txz' && -f $3 ]] || return 4; {update_web} printf '%s\\n' '#!/bin/bash' 'device_on_ata_port() {{ [[ " {occupied} " == *" $1 "* ]] || return 1; printf "sd%s\\n" "$1"; }}' '[[ ${{BASH_SOURCE[0]}} != $0 ]] || {{ [[ $1 != start ]] || exit {1 if fail else 0}; }}' > '{monitor}'; chmod +x '{monitor}'; }}
+upgradepkg() {{ [[ $3 == '{bundle}/{PKG}.txz' && -f $3 ]] || return 4; [[ ! -t 0 ]] || return 6; bash -c 'width=$(tput cols) && expr "$width" - 8' >/dev/null || return 7; {update_web} printf '%s\\n' '#!/bin/bash' 'device_on_ata_port() {{ [[ " {occupied} " == *" $1 "* ]] || return 1; printf "sd%s\\n" "$1"; }}' '[[ ${{BASH_SOURCE[0]}} != $0 ]] || {{ [[ $1 != start ]] || exit {1 if fail else 0}; }}' > '{monitor}'; chmod +x '{monitor}'; }}
 removepkg() {{ return 0; }}
 rmmod() {{ [[ $1 == led_ugreen && ! -e '{base}/rmmod-fails' ]] || return 1; rm -rf '{machine}/sys/module/led_ugreen'; }}
 pgrep() {{ [[ $* == '-x emhttpd' ]] && return {0 if emhttpd else 1}; return 1; }}
 export -f uname modinfo i2cget php upgradepkg removepkg rmmod pgrep
 '''
-  return subprocess.run([bash,'-c',mocks+f'"{bash}" "{installer}" "{bundle}"'],capture_output=True,text=True)
+  # The Plugins window runs the installer with a terminal on stdin and no TERM.
+  # The upgradepkg mock reads the width in a child process, as installpkg does.
+  primary,terminal=pty.openpty()
+  try:return subprocess.run([bash,'-c',mocks+f'"{bash}" "{installer}" "{bundle}"'],stdin=terminal,capture_output=True,text=True,env={k:v for k,v in os.environ.items() if k!='TERM'})
+  finally:os.close(primary);os.close(terminal)
  r=run();assert r.returncode==0,r.stderr+r.stdout
  assert config.read_text()=='CUSTOM=preserved\n'
  assert f'Installing UGREEN DXP4800 Pro LEDs {VERSION}' in r.stdout, r.stdout
@@ -90,6 +94,12 @@ export -f uname modinfo i2cget php upgradepkg removepkg rmmod pgrep
   r=run();assert r.returncode==0,r.stderr+r.stdout
   assert config.read_text()==f'DISK_ATA_PORTS=({after})\n'
   assert ('ATA mapping migrated from 1 2 0 0 to 1 2 3 4.' in r.stdout)==(before=='1 2 0 0'),r.stdout
+ # A bay disabled in LED Settings stays disabled after updates and restarts.
+ for disabled in ['1 2 3 0','0 0 0 0']:
+  config.write_text(f'NIGHT_MODE=0\nDISK_ATA_PORTS=({disabled})\n')
+  r=run();assert r.returncode==0,r.stderr+r.stdout
+  assert config.read_text()==f'NIGHT_MODE=0\nDISK_ATA_PORTS=({disabled})\n',config.read_text()
+  assert 'ATA mapping migrated' not in r.stdout,r.stdout
  # No driver for the running kernel: a manual installation fails without changes.
  config.write_text('CUSTOM=preserved\n');prior_stop=stop.read_text()
  r=run(kernel='6.18.61-Unraid',preflight=3);assert r.returncode==3,r.stdout+r.stderr

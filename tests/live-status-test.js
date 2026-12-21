@@ -1,7 +1,7 @@
 // Live state refresh sets text labels on every tab from one request and keeps old text on errors.
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
 const fields = ['monitor', 'lan', 'bay1'].map(live => ({ dataset: { live }, textContent: 'old' }));
-let tick, response = { ok: true, json: async () => ({ version: 2, time: 1765130000, state: { running: true }, labels: { monitor: 'LED monitor running', lan: '<b>Internet</b>', bay1: 'sda · standby' } }) };
+let tick, response = { ok: true, json: async () => ({ version: 2, time: 1765130000, state: { running: false }, labels: { monitor: 'LED monitor running', lan: '<b>Internet</b>', bay1: 'sda · standby' } }) };
 const requests = [];
 const context = {
   window: {},
@@ -17,6 +17,23 @@ vm.runInNewContext(fs.readFileSync('src/web/settings.js', 'utf8'), context);
   response = { ok: true, json: async () => { throw new SyntaxError('login page'); } };
   await tick();
   assert.equal(fields[0].textContent, 'LED monitor running');
+  // Unchanged text is not written again, so live regions stay silent.
+  let writes = 0;
+  const bay = fields[2];
+  let text = bay.textContent;
+  Object.defineProperty(bay, 'textContent', { get: () => text, set: value => { writes += 1; text = value; } });
+  let bayLabel = 'sda · standby';
+  response = { ok: true, json: async () => ({ version: 2, time: 1765130002, state: { running: false }, labels: { bay1: bayLabel } }) };
+  await tick();
+  assert.equal(writes, 0);
+  bayLabel = 'monitor stopped';
+  await tick();
+  assert.deepEqual([writes, text], [1, 'monitor stopped']);
+  // While the monitor runs, the state summary owns the monitor and LAN texts.
+  response = { ok: true, json: async () => ({ version: 2, time: 1765130004, state: { running: true, network: { mode: 'online' } }, labels: { monitor: 'long', lan: 'long' } }) };
+  await tick();
+  assert.deepEqual(fields.slice(0, 2).map(field => field.textContent), ['LED monitor running', '<b>Internet</b>']);
+  requests.length = 2;
   context.document.hidden = true;
   await tick();
   assert.equal(requests.length, 2);
