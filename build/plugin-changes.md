@@ -1,5 +1,9 @@
 ###2.1.2
 - Remove the tput and expr error lines that the Slackware package tools printed in the Plugins window during installation and update, because the window sets no terminal type. The package banner and PACKAGE DESCRIPTION are still shown.
+- Keep a drive bay disabled with 0 in the ATA mapping after plugin updates and system restarts. Previously a mapping such as 1 2 3 0 returned to 1 2 3 4.
+- Show the LAN state in the warning colour and hide its problem message when the LED monitor stops. Previously the text kept the colour of the last connected state.
+- Clear the unsaved-changes mark when Colour per bay is enabled and disabled again without saving, and after returning to LED Settings from the browser history.
+- Update the state texts only when they change, so screen readers no longer repeat them every 2 seconds.
 
 ###2.1.1
 - Add Unraid 7.4.2-rc.1 support with a rebuilt driver for 6.18.68-Unraid.

@@ -193,8 +193,15 @@
     const common = form.elements.namedItem('DISK_COLOR');
     const bays = [1, 2, 3, 4].map(bay => form.elements.namedItem(`DISK_COLOR_BAY${bay}`));
     if (!toggle || !common || bays.some(input => !input)) return;
+    let copied = '';
     toggle.addEventListener('change', () => {
+      // Disabling the option again undoes the copy, so no hidden unsaved change remains.
+      if (toggle.value !== '1' && copied && bays.every(input => input.value.toLowerCase() === copied)) {
+        bays.forEach(input => { input.value = '#ffffff'; fire(input); });
+      }
+      copied = '';
       if (toggle.value !== '1' || bays.some(input => input.value.toLowerCase() !== '#ffffff') || common.value.toLowerCase() === '#ffffff') return;
+      copied = common.value.toLowerCase();
       bays.forEach(input => { input.value = common.value; fire(input); });
     });
   }
@@ -224,7 +231,7 @@
   if (typeof window === 'undefined' || typeof document === 'undefined' || window.ugreenApplyBar) return;
   window.ugreenApplyBar = true;
   const META = ['csrf_token', 'ugreen_pro_group', 'ugreen_pro_groups', 'ugreen_pro_action'];
-  const fieldsOf = form => [...form.elements].filter(field => field.name && !META.includes(field.name) && !field.disabled);
+  const fieldsOf = form => [...form.elements].filter(field => field.name && !META.includes(field.name) && !field.disabled && !field.dataset?.carried);
   const fire = field => ['input', 'change'].forEach(type => field.dispatchEvent(new Event(type, { bubbles: true })));
   let forms = [], saved = new Map(), bar = null, submitting = false, resultTimer = null;
 
@@ -369,6 +376,13 @@
       event.returnValue = '';
     });
     window.addEventListener('resize', placeBar);
+    // A page restored from the browser history still holds the fields carried by the last Apply.
+    window.addEventListener('pageshow', event => {
+      if (!event.persisted) return;
+      submitting = false;
+      document.querySelectorAll('input[data-carried]').forEach(input => input.remove());
+      update();
+    });
     update();
     const notice = document.querySelector('.nas-feedback[data-action="save"], .nas-feedback[data-action="reset"]');
     if (notice) showResult(notice);
@@ -389,7 +403,8 @@
     try { return JSON.parse(document.querySelector('.nas-front-figure[data-saved]')?.dataset.saved || '{}'); } catch (error) { return {}; }
   };
   const setText = (selector, text, tone) => document.querySelectorAll(selector).forEach(element => {
-    element.textContent = text;
+    // Unchanged text is not written again: live regions would announce it at every refresh.
+    if (element.textContent !== text) element.textContent = text;
     element.classList.remove('ok', 'warn', 'bad', 'muted');
     if (tone) element.classList.add(tone);
   });
@@ -431,7 +446,7 @@
     if (!state) return;
     const values = saved();
     if (state.running) setText('[data-live="monitor"]', `Running, controller ${state.controller || 'unknown'}`, 'ok');
-    else document.querySelectorAll('[data-live="monitor"]').forEach(element => { element.classList.remove('ok'); element.classList.add('bad'); });
+    else document.querySelectorAll('[data-live="monitor"], [data-live="lan"]').forEach(element => { element.classList.remove('ok'); element.classList.add('bad'); });
     setText('[data-state="night"]', values.NIGHT_MODE !== '1' ? 'Disabled' : state.night ? 'Active' : 'Inactive', state.night ? 'warn' : '');
     const network = state.network;
     if (network) {
@@ -442,13 +457,14 @@
       const method = values.CONNECTIVITY_METHOD;
       setText('[data-state="checked"]', method === 'none' ? 'Not checked (always online when linked)' :
         network.checked ? `${ago(Math.max(0, data.time - network.checked))}, ${METHODS[method] || method}` : 'Not yet');
-      document.querySelectorAll('[data-state="problem"]').forEach(element => { element.textContent = network.problem || ''; element.hidden = !network.problem; });
+      document.querySelectorAll('[data-state="problem"]').forEach(element => { if (element.textContent !== (network.problem || '')) element.textContent = network.problem || ''; element.hidden = !network.problem; });
       // Only the check that answered this request counts, not an earlier scheduled one.
       if (pendingCheck && network.request === pendingCheck.request) {
         pendingCheck.done(`Checked: Internet ${network.mode === 'online' ? 'available' : 'unavailable'}.`);
       }
     } else {
       ['link', 'interface', 'checked'].forEach(key => setText(`[data-state="${key}"]`, '—'));
+      document.querySelectorAll('[data-state="problem"]').forEach(element => { element.textContent = ''; element.hidden = true; });
     }
     document.querySelectorAll('.nas-bay[data-bay]').forEach(card => {
       const bay = state.bays?.[card.dataset.bay];
@@ -527,7 +543,9 @@
       const labels = data?.labels || {};
       fields.forEach(field => {
         const label = labels[field.dataset.live];
-        if (typeof label === 'string') field.textContent = label;
+        // While the monitor runs, the state summary writes shorter texts for these two.
+        if (data.state?.running && (field.dataset.live === 'monitor' || (field.dataset.live === 'lan' && data.state.network))) return;
+        if (typeof label === 'string' && field.textContent !== label) field.textContent = label;
       });
       if (preview && data?.state && typeof data.state === 'object') preview.setLive(data.state);
       if (data?.state && typeof data.state === 'object') window.ugreenStateViews?.(data);
@@ -807,7 +825,10 @@
       if (animated && !motion.matches && !pulseTimer) pulseTimer = setInterval(pulses, 200);
       if ((!animated || motion.matches) && pulseTimer) { clearInterval(pulseTimer); pulseTimer = null; }
       const [title, body] = caption(values, view, result);
-      captionBox.replaceChildren(make('strong', '', title), make('span', '', body));
+      if (captionBox.dataset.shown !== `${title}\n${body}`) {
+        captionBox.dataset.shown = `${title}\n${body}`;
+        captionBox.replaceChildren(make('strong', '', title), make('span', '', body));
+      }
       if (staticCaption) staticCaption.hidden = true;
     }
     const preview = {

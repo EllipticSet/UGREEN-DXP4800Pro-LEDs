@@ -2,7 +2,9 @@
 
 ## Version 2.1.2
 
-Version 2.1.2 changes only the installer output. The Plugins window runs the installer with a terminal on standard input and without `TERM`, so `installpkg` and `upgradepkg` called `tput cols`, which failed, and the empty width then made `expr` fail. The installer now runs both package tools with standard input from `/dev/null`; the package tools then use their 80-column default and the log no longer contains `tput` or `expr` errors. The package banner and `PACKAGE DESCRIPTION` remain visible. The installation regression runs the installer with a terminal on standard input and without `TERM`, and fails if `upgradepkg` receives a terminal. The settings interface, LED monitor and kernel modules are unchanged from 2.1.1.
+Version 2.1.2 corrects the installer output, the ATA mapping migration and state details in LED Settings; the LED monitor and kernel modules are unchanged from 2.1.1. The Plugins window runs the installer with a terminal on standard input and without `TERM`, so `installpkg` and `upgradepkg` called `tput cols`, which failed, and the empty width then made `expr` fail. The installer now runs both package tools with standard input from `/dev/null`; the package tools then use their 80-column default and the log no longer contains `tput` or `expr` errors. The package banner and `PACKAGE DESCRIPTION` remain visible. The installation regression runs the installer with a terminal on standard input and without `TERM`, and fails if `upgradepkg` receives a terminal.
+
+The installer replaced any mapping made only of the default ports and zeros with `1 2 3 4`, also at every system startup, so a bay disabled in LED Settings returned. The migration now applies only to settings files without `NIGHT_MODE`, last saved before 1.6.0. The installation regression covers disabled bays. The live state regression covers unchanged texts. A local Chromium check with simulated monitor responses covers the LAN state after the monitor stops, live regions without repeated updates, undoing Colour per bay and the return through the browser history.
 
 ## Version 2.1.1
 

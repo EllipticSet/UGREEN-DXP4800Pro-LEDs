@@ -93,6 +93,12 @@ export -f uname modinfo i2cget php upgradepkg removepkg rmmod pgrep
   r=run();assert r.returncode==0,r.stderr+r.stdout
   assert config.read_text()==f'DISK_ATA_PORTS=({after})\n'
   assert ('ATA mapping migrated from 1 2 0 0 to 1 2 3 4.' in r.stdout)==(before=='1 2 0 0'),r.stdout
+ # A bay disabled in LED Settings stays disabled after updates and restarts.
+ for disabled in ['1 2 3 0','0 0 0 0']:
+  config.write_text(f'NIGHT_MODE=0\nDISK_ATA_PORTS=({disabled})\n')
+  r=run();assert r.returncode==0,r.stderr+r.stdout
+  assert config.read_text()==f'NIGHT_MODE=0\nDISK_ATA_PORTS=({disabled})\n',config.read_text()
+  assert 'ATA mapping migrated' not in r.stdout,r.stdout
  # No driver for the running kernel: a manual installation fails without changes.
  config.write_text('CUSTOM=preserved\n');prior_stop=stop.read_text()
  r=run(kernel='6.18.61-Unraid',preflight=3);assert r.returncode==3,r.stdout+r.stderr

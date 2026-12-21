@@ -152,8 +152,11 @@ else
   cp "$root/settings.example.cfg" "$plugin/settings.cfg"
   detail "Default settings created: $plugin/settings.cfg"
 fi
-# Upgrade previous occupancy-based defaults to monitor all four bays.
-if mapping=$(grep -Eo '^DISK_ATA_PORTS=\([01] [02] [03] [04]\)$' "$plugin/settings.cfg"); then
+# Upgrade previous occupancy-based defaults to monitor all four bays. Settings
+# files written since 1.6.0 contain NIGHT_MODE; a zero there is a bay disabled
+# by the user. This script also runs at every system startup.
+if ! grep -q '^NIGHT_MODE=' "$plugin/settings.cfg" &&
+   mapping=$(grep -Eo '^DISK_ATA_PORTS=\([01] [02] [03] [04]\)$' "$plugin/settings.cfg"); then
   sed 's/^DISK_ATA_PORTS=.*/DISK_ATA_PORTS=(1 2 3 4)/' "$plugin/settings.cfg" > "$plugin/settings.cfg.tmp"
   mv "$plugin/settings.cfg.tmp" "$plugin/settings.cfg"
   mapping=${mapping#*(}
