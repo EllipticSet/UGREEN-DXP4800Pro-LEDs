@@ -115,7 +115,7 @@ $tabDescriptions = [
           <div><span class="nas-state-key">Link</span><span class="nas-state-value" data-state="link"></span></div>
           <div><span class="nas-state-key">Interface</span><span class="nas-state-value" data-state="interface"></span></div>
           <div><span class="nas-state-key">Internet</span><span class="nas-state-value" data-live="lan"><?= ugreen_pro_escape($ugreenLive['lan']) ?></span></div>
-          <div><span class="nas-state-key">Last check</span><span class="nas-state-value" data-state="checked"></span></div>
+          <div><span class="nas-state-key">Last check</span><span class="nas-state-value" data-state="checked" aria-live="off"></span></div>
         </div>
         <p class="nas-state-problem" data-state="problem" hidden></p>
         <div class="nas-state-actions" data-connectivity="<?= ugreen_pro_escape($ugreenSaved['CONNECTIVITY_METHOD']) ?>" hidden>

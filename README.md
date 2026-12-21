@@ -174,7 +174,7 @@ Percentage mode rounds existing values to the nearest ten percent, rounding half
 
 The default mapping is `1 2 3 4`: ATA ports 1–4 in physical bay order. It stays the same whether one drive or all four are installed. Initially empty bays remain off, and the monitor checks the mapped ports every 15 seconds by default to detect added drives. No manual detection is needed during installation.
 
-Updates replace older automatically generated mappings such as `1 2 0 0` with `1 2 3 4`, so drives added later can be detected. Manually reordered ATA ports are preserved. If your setup needs a different mapping, change it in **Advanced Settings**.
+Updates replace older automatically generated mappings such as `1 2 0 0` with `1 2 3 4`, so drives added later can be detected. This applies only to settings files last saved before 1.6.0. Manually reordered ATA ports and bays disabled with `0` in LED Settings are preserved. If your setup needs a different mapping, change it in **Advanced Settings**.
 
 The **Optional drive-bay mapping (advanced users)** section in **Advanced Settings** is closed by default, because the standard mapping needs no changes. When opened, it explains how to use `/usr/local/sbin/ugreen-pro-leds detect` to list ATA ports and devices and contains the mapping field. To verify a custom mapping, read existing data from one drive at a time and check which LED responds.
 
