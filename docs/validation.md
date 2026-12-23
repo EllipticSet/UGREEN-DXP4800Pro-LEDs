@@ -10,6 +10,8 @@ On December 23, 2026, a test build without the `6.18.64-Unraid` module was insta
 
 The `start` command now runs the monitor under a supervisor process. After an unexpected stop, including a killed process, the supervisor restarts the monitor after 5, 30 and 120 seconds, at most three times within an hour, and then sends one notification. A start that never reaches LED control is not repeated, so the installer rollback and the settings recovery keep working. The supervisor regression uses a scripted monitor and covers errors, a killed process, the limit, a failed start, a normal stop and a stop during a pending restart. A local run of the complete monitor with emulated I2C system calls covers the restart after the monitor process and one of its worker processes were killed.
 
+An IPv4 default route can use an IPv6 gateway, such as `default via inet6 fe80::1 dev br0`. Gateway ping read the address family `inet6` as the gateway, so the ping failed and the LAN LED reported Internet unavailable. The address after the family is now used and pinged with `ping -6`. The network regression covers this route.
+
 Unraid styles `span.warn` as a full-width highlighted block, which moved the bay number to a second line during Identify. LED Settings now overrides this style.
 
 ## Version 2.1.2

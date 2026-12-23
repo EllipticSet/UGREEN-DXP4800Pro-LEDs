@@ -384,7 +384,8 @@ pick_network_interface() {
 # vary: routes without a gateway or with a nexthop ID shift them. The whole
 # input is read, so the producer never receives SIGPIPE under pipefail.
 route_field() {
-  awk -v key="$1" '!done { for (i = 1; i < NF; ++i) if ($i == key) { print $(i + 1); break }; done = 1 }'
+  # An IPv4 route through an IPv6 gateway names the family first: via inet6 fe80::1.
+  awk -v key="$1" '!done { for (i = 1; i < NF; ++i) if ($i == key) { print (key == "via" && $(i + 1) == "inet6" ? $(i + 2) : $(i + 1)); break }; done = 1 }'
 }
 
 https_reachable() {

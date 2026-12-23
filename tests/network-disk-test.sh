@@ -277,6 +277,11 @@ internet_reachable br0
 route4='default dev br0 scope link'
 internet_reachable br0
 [[ $(cat "$sim/ping") == '-6 -n -c 1 -W 2 -I br0 fe80::1 ' ]]
+# An IPv4 default route through an IPv6 gateway names the address family first.
+route4='default via inet6 fe80::2 dev br0 proto static'
+[[ $(pick_network_interface) == br0 ]]
+internet_reachable br0
+[[ $(cat "$sim/ping") == '-6 -n -c 1 -W 2 -I br0 fe80::2 ' ]]
 route4='default via 192.168.1.1 dev eth0'
 [[ $(pick_network_interface) == eth0 ]]
 internet_reachable br0
