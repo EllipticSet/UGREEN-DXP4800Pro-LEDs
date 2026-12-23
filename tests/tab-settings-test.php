@@ -188,8 +188,16 @@ try {
     check(ugreen_pro_missing_driver_kernel($modules, '6.18.61-Unraid') === '6.18.61-Unraid', 'Missing driver must name the running kernel.');
     check(ugreen_pro_missing_driver_kernel("$modules/absent", '6.18.61-Unraid') === '', 'Without installed modules no driver state is reported.');
     $missing = ugreen_pro_live_labels(ugreen_pro_live_status("$modules/status", $modules, '6.18.61-Unraid'));
-    check($missing['monitor'] === 'LED monitor not started: no LED driver for kernel 6.18.61-Unraid. Update the plugin on the Plugins page.' &&
+    check($missing['monitor'] === 'LED monitor not started: no LED driver for kernel 6.18.61-Unraid and direct LED access failed. Update the plugin on the Plugins page.' &&
         $missing['lan'] === 'LED driver missing' && $missing['bay4'] === 'LED driver missing', 'Missing driver labels incorrect: ' . json_encode($missing));
+    // The monitor runs with direct LED access.
+    file_put_contents("$modules/ugreen-pro-leds.pid", getmypid() . "\n");
+    touch("$modules/ugreen-pro-leds.ready");
+    mkdir("$modules/status");
+    file_put_contents("$modules/status/controller", "i2c-0\n");
+    $direct = ugreen_pro_live_labels(ugreen_pro_live_status("$modules/status", $modules, '6.18.61-Unraid'));
+    check($direct['monitor'] === 'LED monitor running, controller i2c-0, direct LED access' && $direct['lan'] === 'Starting',
+        'Direct LED access labels incorrect: ' . json_encode($direct));
 } finally {
     exec('rm -rf ' . escapeshellarg($modules));
 }

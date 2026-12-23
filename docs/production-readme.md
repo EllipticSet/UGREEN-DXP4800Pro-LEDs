@@ -47,7 +47,7 @@ One image of the front panel serves the **Power LED**, **LAN LED** and **Drives 
 
 Two views are available above the image. LED Settings opens with **Live state** unless **Advanced Settings → Preview → Live state by default** is disabled; editing a setting switches to **Settings preview**, because Live state shows only saved values. Live state returns when the edits are undone or discarded. Saving only this setting does not restart the LED monitor.
 
-- **Live state** shows the saved settings with the state reported by the running monitor, refreshed every 2 seconds: LAN connectivity, standby breathing, warnings, identification and night brightness. Each occupied bay shows its Unraid role (Parity, Disk 1 or the pool device name). Individual activity pulses are not shown in this view. When the monitor is stopped or the LED driver is missing, all LEDs are shown off.
+- **Live state** shows the saved settings with the state reported by the running monitor, refreshed every 2 seconds: LAN connectivity, standby breathing, warnings, identification and night brightness. Each occupied bay shows its Unraid role (Parity, Disk 1 or the pool device name). Individual activity pulses are not shown in this view. When the monitor is stopped, all LEDs are shown off.
 - **Settings preview** shows the values in the form, including unsaved edits, with the normal indication of the active tab: Power LED on, Internet available, and drive activity pulses in the Drives LEDs tab. Editing a setting that belongs to another indication shows that indication for 5 seconds: **Internet unavailable colour** shows Internet unavailable, **SMART failure colour** flashes the selected bay, **Standby breathing** shows standby, **Activity style** and **Activity pulse** show activity, and the night mode settings show night brightness. Editing a bay colour selects that bay. Empty and disabled bays stay off.
 
 Animations use the monitor timings: shutdown and warnings flash 500 ms on and 500 ms off, Identify flashes 200 ms on and 200 ms off, and standby breathing fades in and out over 1 second each. When the operating system requests reduced motion, animations stop and the text below the image describes the state.
@@ -86,14 +86,16 @@ Each bay card in the **Drives LEDs** tab has an **Identify** button. The selecte
 | Unraid | 7.3.2+ |
 | Kernel | `6.18.38-Unraid` (Unraid 7.3.2), `6.18.54-Unraid` (Unraid 7.3.3), `6.18.58-Unraid` (Unraid 7.3.4), `6.18.60-Unraid` (Unraid 7.4.0), `6.18.64-Unraid` (Unraid 7.4.1) or `6.18.68-Unraid` (Unraid 7.4.2-rc.1) |
 
-The installer checks the NAS model through DMI and requires an exact match between the running kernel and a bundled LED module. Unraid 7.3.2 or later is required, but the only supported kernels are those listed above. Prereleases (alpha, beta and release candidates) pass the version check when their kernel matches a bundled module; a prerelease counts as earlier than its release, so prereleases of 7.3.2 are not supported. All modules are included; the installer selects the correct one automatically, including after an Unraid upgrade or rollback.
+The installer checks the NAS model through DMI and selects the bundled LED module that exactly matches the running kernel. Unraid 7.3.2 or later is required, and the LED module is available only for the kernels listed above. Prereleases (alpha, beta and release candidates) pass the version check; a prerelease counts as earlier than its release, so prereleases of 7.3.2 are not supported. All modules are included; the installer selects the correct one automatically, including after an Unraid upgrade or rollback.
 
-If the NAS starts with a kernel that has no bundled module, for example after an Unraid update, the plugin installs without LED control instead of failing. It remains in the list of installed plugins, Unraid shows a notification and LED Settings shows a warning on every tab. Updating the plugin on the Plugins page to a version that supports the kernel restores LED control without a reboot. A manual installation on such a kernel fails, and the error is shown on the Plugins page.
+On a kernel without a bundled module, for example after an Unraid update, the LED monitor uses **direct LED access** as a fallback: it sends the same commands to the LED controller through the `i2c-dev` driver included in Unraid and `i2c-tools`. Unraid shows a notification and LED Settings shows a warning on every tab. Colours, brightness, night mode, standby breathing, warnings, Identify and the shutdown indication work as with the module. Activity flashing is simplified: the controller repeats a pulse every 500 ms while a drive is active, with a minimum pulse of 100 ms, and the LAN LED turns off briefly every 500 ms during traffic. While direct LED access is in use, the plugin checks this GitHub repository every 6 hours for a published module for the running kernel and sends one Unraid notification when an update provides it. The request contains only the kernel release. Installing the update restores the module without a reboot.
+
+If direct LED access fails too, a manual installation fails with the error shown on the Plugins page. During system startup the plugin installs without LED control instead, so it remains in the list of installed plugins and can be updated from the Plugins page.
 
 > [!WARNING]
-> **Other models and kernels are not supported by this build.**
+> **Other models are not supported by this build.** On other kernels, only direct LED access is available.
 
-The plugin uses Intel SMBus I801 and the `led-ugreen` module with `write_protocol=legacy`. No GT DesignWare modules are installed.
+The plugin uses Intel SMBus I801 and the `led-ugreen` module with `write_protocol=legacy`; direct LED access uses the same protocol. No GT DesignWare modules are installed.
 
 ## Features
 
@@ -105,8 +107,8 @@ The plugin uses Intel SMBus I801 and the `led-ugreen` module with `write_protoco
 - Adjustable drive-bay mapping and monitoring intervals. SMART checks run separately from activity sampling and do not wake sleeping drives.
 - Persistent settings, input validation and atomic saves. Updates preserve settings, except for migration of older default bay mappings, and attempt rollback if the new monitor fails to start.
 - Current state of the LED monitor, LAN link and each drive bay in the corresponding tab, an on-demand connectivity check (**Check now**), drive-bay cards with the Unraid role and a 30-second identification flash.
-- An Unraid notification and a warning in LED Settings when no bundled LED driver matches the running kernel, for example after an Unraid update that requires a newer plugin version. The plugin stays installed and can be updated from the Plugins page.
-- An Unraid notification when the LED monitor stops unexpectedly after startup, with a link to LED Settings.
+- Direct LED access as a fallback when no bundled LED driver matches the running kernel, for example after an Unraid update that requires a newer plugin version, with an Unraid notification when an update provides the driver.
+- Automatic restart of the LED monitor after an unexpected stop, up to three times per hour, after 5, 30 and 120 seconds. If it stops again, it stays stopped and Unraid shows a notification.
 - Updates that change the LED driver load the new driver immediately; the LEDs turn off briefly while the driver is replaced. If the loaded driver cannot be unloaded, the new driver takes effect after a reboot.
 - Step-by-step installation, update and removal output with the detected system, each compatibility check, the selected driver, the settings action and a summary of the detected hardware.
 - Restart monitor and Download diagnostics controls in **Advanced Settings**, for troubleshooting and support requests.
@@ -242,7 +244,7 @@ Flash a drive-bay LED for identification (bay 1–4, optional duration of 1–30
 
 If the selected network interface does not exist or no default route is available, the log records a warning once and the LAN LED shows Internet unavailable.
 
-Installation and update output lists each step, from the package checksum to the shutdown hook. The compatibility step reports the Unraid version, kernel and model, then each check: model, Unraid version, LED driver, required commands, competing LED plugins, kernel components and the LED controller address. The file step reports whether an existing `i2c-tools` installation is used or the bundled version is installed. After the monitor starts, it reports the LED controller, the LAN LED state and each drive bay. During system startup without a matching LED driver, the output reports that the monitor was not started. If a step fails, the output names the step, the previous installation is restored and the monitor log path is shown.
+Installation and update output lists each step, from the package checksum to the shutdown hook. The compatibility step reports the Unraid version, kernel and model, then each check: model, Unraid version, LED driver, required commands, competing LED plugins, kernel components and the LED controller address. The file step reports whether an existing `i2c-tools` installation is used or the bundled version is installed. After the monitor starts, it reports the LED controller, the LAN LED state and each drive bay. Without a matching LED driver, the output reports direct LED access or, if that fails during system startup, that the monitor was not started. If a step fails, the output names the step, the previous installation is restored and the monitor log path is shown.
 
 **Advanced Settings → Troubleshooting**, closed by default, provides two controls. **Restart monitor** stops and starts the LED monitor with the saved settings. **Download diagnostics** saves a text report with the plugin, Unraid and kernel versions, drive detection, LED driver state, current state, settings and the last 200 log lines. The same report is available from the terminal:
 
@@ -266,7 +268,7 @@ For questions, use the [Unraid forum support topic](https://forums.unraid.net/to
 
 Remove the plugin from **Plugins** in Unraid. Saved settings and shared `i2c-tools` are retained. The removal output lists each step: stopping the LED monitor, removing the shutdown hook, releasing the LED controller, unloading the LED driver and removing the package files.
 
-Removal turns off all front-panel LEDs, including Power. The monitor stops first, then the LED controller is unregistered and the kernel turns off every LED it releases. This is expected behavior.
+Removal turns off all front-panel LEDs, including Power. The monitor stops first, then the LED controller is unregistered and the kernel turns off every LED it releases; after direct LED access, the plugin turns off the Power LED itself. This is expected behavior.
 
 During installation, the plugin adds its own shutdown-hook line to `/boot/config/stop`. Removal deletes that line and leaves other commands intact. If removal is incomplete or the old LED module remains loaded, reboot before installing another LED controller.
 

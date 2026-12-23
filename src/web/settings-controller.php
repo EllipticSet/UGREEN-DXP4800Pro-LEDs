@@ -42,7 +42,7 @@ function ugreen_pro_identify_bay(int $bay, ?callable $command = null): bool
 }
 
 // Running kernel when the installed plugin has no LED driver for it, otherwise ''.
-// During system startup the plugin then installs without LED control.
+// The monitor then uses direct LED access; it stays stopped when that fails too.
 function ugreen_pro_missing_driver_kernel(string $moduleRoot = '/usr/local/lib/ugreen-pro-leds', ?string $kernel = null): string
 {
     $kernel ??= php_uname('r');
@@ -75,7 +75,7 @@ function ugreen_pro_live_status(string $statusDir = '/run/ugreen-pro-leds.status
 function ugreen_pro_live_labels(array $status): array
 {
     if (!$status['running'] && ($status['missing_driver'] ?? '') !== '') {
-        $missing = ['monitor' => "LED monitor not started: no LED driver for kernel {$status['missing_driver']}. Update the plugin on the Plugins page.",
+        $missing = ['monitor' => "LED monitor not started: no LED driver for kernel {$status['missing_driver']} and direct LED access failed. Update the plugin on the Plugins page.",
             'lan' => 'LED driver missing'];
         for ($bay = 1; $bay <= 4; ++$bay) $missing["bay$bay"] = 'LED driver missing';
         return $missing;
@@ -88,6 +88,7 @@ function ugreen_pro_live_labels(array $status): array
     }
     $night = $status['night'] ?? false;
     $labels = ['monitor' => 'LED monitor running' . ($status['controller'] !== '' ? ", controller {$status['controller']}" : '') .
+        (($status['missing_driver'] ?? '') !== '' ? ', direct LED access' : '') .
         ($night ? ', night mode active' : '')];
     $network = $status['network'];
     $interface = ($network['interface'] ?? '') !== '' ? $network['interface'] : 'no interface';
@@ -199,8 +200,10 @@ function ugreen_pro_settings_state(): array
         $action = $_POST['ugreen_pro_action'];
         $submittedGroup = $_POST['ugreen_pro_group'] ?? '';
         $missingDriver = ugreen_pro_missing_driver_kernel();
-        if ($missingDriver !== '' && in_array($action, ['identify', 'restart'], true)) {
-            $ugreenNotice = "LED control is unavailable: no LED driver for kernel $missingDriver. Update the plugin on the Plugins page.";
+        // Without a driver, the monitor runs only while direct LED access works.
+        $noControl = $missingDriver !== '' && !ugreen_pro_live_status(missingDriver: $missingDriver)['running'];
+        if ($noControl && $action === 'identify') {
+            $ugreenNotice = "LED control is unavailable: no LED driver for kernel $missingDriver and direct LED access is not running. Update the plugin on the Plugins page.";
             $ugreenNoticeClass = 'error';
             return $state = compact('ugreenValues', 'ugreenErrors', 'ugreenNotice', 'ugreenNoticeClass');
         }
@@ -247,8 +250,8 @@ function ugreen_pro_settings_state(): array
             } elseif (!ugreen_pro_write_atomic($ugreenSettingsPath, ugreen_pro_render_settings($ugreenValues))) {
                 $ugreenNotice = 'Could not save settings to the Unraid boot device.';
                 $ugreenNoticeClass = 'error';
-            } elseif ($missingDriver !== '') {
-                // No monitor can run; keep the settings for the plugin update that adds the driver.
+            } elseif ($noControl) {
+                // Direct LED access does not run either; keep the settings for the plugin update that adds the driver.
                 $ugreenNotice = ($action === 'reset' ? 'Defaults restored for this tab.' : "$savedText.") .
                     " They take effect after a plugin update provides the LED driver for kernel $missingDriver.";
                 $ugreenNoticeClass = 'success';

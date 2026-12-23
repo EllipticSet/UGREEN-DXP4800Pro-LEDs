@@ -77,6 +77,8 @@
 .nas-front-settings .nas-feedback { display: flex; align-items: center; gap: 12px; margin: 8px 0 24px; padding: 14px 16px; border: 1px solid; border-radius: 6px; line-height: 1.5; }
 .nas-front-settings .nas-feedback.success { border-color: #679f3570; background: #679f3514; }
 .nas-front-settings .nas-feedback.error { border-color: #e8543f90; background: #e8543f14; }
+.nas-front-settings .nas-feedback.warning { border-color: #d9882690; background: #d9882614; color: inherit; }
+.nas-front-settings .nas-feedback.warning > i { color: #d98826; }
 .nas-front-settings .nas-feedback.success > i { color: #679f35; }
 .nas-front-settings .nas-feedback.error > i { color: #e8543f; }
 .nas-front-settings .nas-feedback-close { all: unset; cursor: pointer; margin-left: auto; padding: 0 6px; font-size: 24px; }
@@ -198,7 +200,8 @@
 .nas-front-settings .nas-state-key { display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; opacity: .65; }
 .nas-front-settings .nas-state-value { display: block; margin-top: 3px; font-weight: 600; overflow-wrap: anywhere; }
 .nas-front-settings .ok { color: #679f35; }
-.nas-front-settings .warn { color: #ff8c28; }
+/* Unraid styles span.warn as a full-width highlighted block. */
+.nas-front-settings .warn { width: auto; background: none; color: #ff8c28; }
 .nas-front-settings .bad { color: #e8543f; }
 .nas-front-settings .muted { opacity: .7; }
 .nas-front-settings .nas-state-problem { margin: 12px 0 0; color: #e8543f; text-align: left; }
@@ -211,7 +214,7 @@
 .nas-front-settings .nas-bay { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px; border: 1px solid #8885; border-radius: 6px; cursor: pointer; }
 .nas-front-settings .nas-bay.is-selected { border-color: #ff8c28; box-shadow: 0 0 0 1px #ff8c28; }
 .nas-front-settings .nas-bay-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.nas-front-settings .nas-bay-name { font-weight: 700; }
+.nas-front-settings .nas-bay-name { font-weight: 700; white-space: nowrap; }
 .nas-front-settings .nas-bay.is-selected .nas-bay-name { color: inherit; }
 .nas-front-settings .nas-pill { font-size: 12px; font-weight: 600; }
 .nas-front-settings .nas-bay-role { font-weight: 600; }
