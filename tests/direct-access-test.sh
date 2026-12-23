@@ -178,6 +178,9 @@ notify_command=$sim/notify
 printf '#!/bin/bash\nprintf "%%s|" "$@" >> "%s/notified"\n' "$sim" > "$notify_command"
 chmod +x "$notify_command"
 curl() { printf '%s\n' "${@: -1}" >> "$sim/requests"; printf '%s' "$http_code"; [[ $http_code != 000 ]]; }
+http_code=200 next_driver_check=''
+check_driver_update
+[[ ! -e $sim/requests && $((next_driver_check - SECONDS)) -ge $((DRIVER_CHECK_DELAY - 1)) ]] || die 'first update check must be delayed'
 http_code=000 next_driver_check=0
 check_driver_update
 (( next_driver_check - SECONDS <= DRIVER_CHECK_RETRY )) || die 'failed update check must repeat sooner'

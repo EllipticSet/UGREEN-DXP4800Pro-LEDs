@@ -23,6 +23,7 @@ modules_url=https://raw.githubusercontent.com/EllipticSet/UGREEN-DXP4800Pro-LEDs
 update_notified_file=${UGREEN_PRO_UPDATE_FILE:-/run/ugreen-pro-leds.update-notified}
 DRIVER_CHECK_INTERVAL=21600
 DRIVER_CHECK_RETRY=900
+DRIVER_CHECK_DELAY=30
 leds_root=/sys/class/leds
 # Bus number while direct access is in use; kept after stop for shutdown and removal.
 direct_file=${UGREEN_PRO_DIRECT_FILE:-/run/ugreen-pro-leds.direct}
@@ -893,7 +894,10 @@ bays_status() {
 check_driver_update() {
   local kernel notified='' code
   [[ $led_access == direct ]] || return 0
-  (( SECONDS >= ${next_driver_check:-0} )) || return 0
+  # Unraid keeps one notification per event and second. The delay separates this
+  # one from the installer notification and gives the network time at startup.
+  : "${next_driver_check:=$((SECONDS + DRIVER_CHECK_DELAY))}"
+  (( SECONDS >= next_driver_check )) || return 0
   kernel=$(uname -r)
   [[ ! -r $update_notified_file ]] || read -r notified < "$update_notified_file" || true
   next_driver_check=$((SECONDS + DRIVER_CHECK_INTERVAL))
