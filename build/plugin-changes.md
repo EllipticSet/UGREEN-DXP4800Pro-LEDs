@@ -1,3 +1,10 @@
+###2.2.0
+- Control the LEDs without the LED driver when no bundled driver matches the running kernel, for example after an Unraid update. The LED monitor then sends the same commands directly to the LED controller. Colours, brightness, night mode, standby breathing, warnings, Identify and the shutdown indication work as with the driver; drive and LAN activity flashing is simplified. LED Settings and an Unraid notification report this state. The plugin checks every 6 hours whether an update provides the matching driver and sends one notification when it is available; updating to that version restores the driver without a reboot.
+- Allow a manual installation on a kernel without a bundled LED driver when direct LED access works. Previously it failed.
+- Restart the LED monitor automatically after an unexpected stop, up to three times per hour. The notification is sent only when these restarts do not restore it. Previously the LAN and drive LEDs stayed off until a manual restart.
+- Fix Gateway ping when the IPv4 default route uses an IPv6 gateway. Previously the LAN LED reported Internet unavailable.
+- Keep the bay number on one line while a drive is being identified, and show the Identifying and night mode Active states without the highlighted background added by Unraid.
+
 ###2.1.2
 - Remove the tput and expr error lines that the Slackware package tools printed in the Plugins window during installation and update, because the window sets no terminal type. The package banner and PACKAGE DESCRIPTION are still shown.
 - Keep a drive bay disabled with 0 in the ATA mapping after plugin updates and system restarts. Previously a mapping such as 1 2 3 0 returned to 1 2 3 4.

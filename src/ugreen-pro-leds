@@ -3,21 +3,42 @@ set -Eeuo pipefail
 
 # UGREEN DXP4800 Pro front-panel LEDs for Unraid.
 # The kernel modules are distributed separately for each exact Unraid kernel.
+# Without a module for the running kernel, the monitor falls back to direct
+# access: it sends the same MCU commands through i2c-dev with i2c-tools.
 
 plugin_dir=/boot/config/plugins/UGREEN-DXP4800Pro-LEDs
 config_file=${UGREEN_PRO_CONFIG:-$plugin_dir/settings.cfg}
 pid_file=${UGREEN_PRO_PID_FILE:-/run/ugreen-pro-leds.pid}
 lock_file=${UGREEN_PRO_LOCK_FILE:-/run/ugreen-pro-leds.lock}
 ready_file=/run/ugreen-pro-leds.ready
+# The supervisor started by "start" restarts the monitor after an unexpected stop.
+supervisor_file=${UGREEN_PRO_SUPERVISOR_FILE:-/run/ugreen-pro-leds.supervisor}
+# Written once LED control has started, so a failed start is not repeated.
+started_file=${UGREEN_PRO_STARTED_FILE:-/run/ugreen-pro-leds.started}
 log_file=${UGREEN_PRO_LOG_FILE:-/var/log/ugreen-pro-leds.log}
 status_dir=${UGREEN_PRO_STATUS_DIR:-/run/ugreen-pro-leds.status}
 identify_file=${UGREEN_PRO_IDENTIFY_FILE:-/run/ugreen-pro-leds.identify}
 # Created by "check-network" (LED Settings Check now): run the connectivity check at the next cycle.
 check_file=${UGREEN_PRO_CHECK_FILE:-/run/ugreen-pro-leds.check}
 notify_command=/usr/local/emhttp/webGui/scripts/notify
+# Direct access: the published plugin supports a kernel when this directory holds
+# a module checksum for it. The last kernel notified is kept until a restart.
+modules_url=https://raw.githubusercontent.com/EllipticSet/UGREEN-DXP4800Pro-LEDs/main/vendor/modules
+update_notified_file=${UGREEN_PRO_UPDATE_FILE:-/run/ugreen-pro-leds.update-notified}
+DRIVER_CHECK_INTERVAL=21600
+DRIVER_CHECK_RETRY=900
+DRIVER_CHECK_DELAY=30
 leds_root=/sys/class/leds
+# Bus number while direct access is in use; kept after stop for shutdown and removal.
+direct_file=${UGREEN_PRO_DIRECT_FILE:-/run/ugreen-pro-leds.direct}
+direct_lock=${UGREEN_PRO_DIRECT_LOCK:-/run/ugreen-pro-leds.i2c}
 unraid_disks_file=${UGREEN_PRO_DISKS_INI:-/var/local/emhttp/disks.ini}
 IDENTIFY_SECONDS=30
+# Seconds before each automatic restart; their number is the limit within RESTART_WINDOW.
+RESTART_DELAYS=(5 30 120)
+RESTART_WINDOW=3600
+# Direct access: an activity flash lasts until this long after the last I/O (microseconds).
+ACTIVITY_HOLD_US=450000
 MCU_PROBE_DELAY=0.2
 # While the Internet is unavailable, check again at most this often (seconds).
 OFFLINE_RECHECK_INTERVAL=15
@@ -70,6 +91,9 @@ if [[ -f $config_file && ( ${1:-} == run || ${1:-} == shutdown || ${1:-} == dete
     echo 'Invalid settings; using default network interface selection.' >&2
   fi
 fi
+
+# driver: LED class interface of led-ugreen; direct: MCU commands through i2c-dev.
+led_access=driver
 
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 fail() { log "ERROR: $*" >&2; exit 1; }
@@ -146,22 +170,53 @@ probe_mcu() {
   return 1
 }
 
-setup_hardware() {
-  model_check
-  local kernel module
-  kernel=$(uname -r)
-  module="/usr/local/lib/ugreen-pro-leds/$kernel/led-ugreen.ko"
-  if [[ ! -f $module ]]; then
-    notify_admin "LED driver missing for kernel $kernel" 'Front-panel LED control is unavailable. Update UGREEN DXP4800 Pro LEDs to a version that supports this Unraid release.'
-    fail "No packaged LED module for kernel $kernel. Update the plugin before using this kernel."
-  fi
-  command -v modinfo >/dev/null || fail 'Missing dependency: modinfo'
-  [[ $(modinfo -F vermagic "$module") == "$kernel "* ]] || fail "Wrong LED module release for kernel $kernel."
-  for cmd in i2cget modprobe insmod flock jq smartctl timeout ip curl; do
+require_commands() {
+  local cmd
+  for cmd in "$@"; do
     command -v "$cmd" >/dev/null || fail "Missing dependency: $cmd"
   done
+}
+
+# Store in $found the I801 bus with the LED MCU. A client at 0x3a is accepted
+# only when it is led-ugreen and $1 is "driver"; direct access needs a free address.
+find_controller() {
+  local path name bus client probes=''
+  found=''
+  for path in /sys/class/i2c-dev/i2c-*; do
+    [[ -r $path/name && $(cat "$path/name") == *'SMBus I801 adapter'* ]] || continue
+    name=${path##*/}; bus=${name#i2c-}; client=/sys/bus/i2c/devices/${bus}-003a
+    if [[ -e $client ]]; then
+      [[ $1 == driver && $(cat "$client/name") == led-ugreen ]] || fail 'LED address owned by another driver.'
+      [[ -z $found ]] || fail 'Multiple LED controllers found.'
+      found=$name
+    elif probe_mcu "$bus"; then
+      [[ -z $found ]] || fail 'Multiple LED controllers found.'
+      found=$name
+    else
+      probes+="${probes:+; }$name replied ${probe_reply:-nothing}"
+    fi
+  done
+  [[ -n $found ]] || fail "LED MCU not found on Intel SMBus I801 (${probes:-no I801 adapter found}). Expected 0xc5b2 from register 0x5a at address 0x3a."
+}
+
+setup_hardware() {
+  model_check
+  local kernel module reason=''
+  kernel=$(uname -r)
+  module="/usr/local/lib/ugreen-pro-leds/$kernel/led-ugreen.ko"
+  command -v modinfo >/dev/null || fail 'Missing dependency: modinfo'
+  if [[ ! -f $module ]]; then reason="No packaged LED module for kernel $kernel."
+  elif [[ $(modinfo -F vermagic "$module") != "$kernel "* ]]; then reason="Wrong LED module release for kernel $kernel."
+  fi
+  require_commands i2cget modprobe insmod flock jq smartctl timeout ip curl
   modprobe i2c-dev
   modprobe i2c-i801
+  if [[ -n $reason ]]; then setup_direct "$reason"; else setup_driver "$module"; fi
+}
+
+setup_driver() {
+  local module=$1
+  led_access=driver
   modprobe ledtrig-oneshot
   modprobe ledtrig-netdev
   # A freshly loaded i2c-dev creates /dev/i2c-* through udev; wait for it.
@@ -177,22 +232,8 @@ setup_hardware() {
     read -r sum _ < <(sha256sum "$module")
     printf '%s\n' "$sum" > /run/ugreen-pro-leds.driver
   fi
-  local path name bus client found='' probes=''
-  for path in /sys/class/i2c-dev/i2c-*; do
-    [[ -r $path/name && $(cat "$path/name") == *'SMBus I801 adapter'* ]] || continue
-    name=${path##*/}; bus=${name#i2c-}; client=/sys/bus/i2c/devices/${bus}-003a
-    if [[ -e $client ]]; then
-      [[ $(cat "$client/name") == led-ugreen ]] || fail 'LED address owned by another driver.'
-      [[ -z $found ]] || fail 'Multiple LED controllers found.'
-      found=$name
-    elif probe_mcu "$bus"; then
-      [[ -z $found ]] || fail 'Multiple LED controllers found.'
-      found=$name
-    else
-      probes+="${probes:+; }$name replied ${probe_reply:-nothing}"
-    fi
-  done
-  [[ -n $found ]] || fail "LED MCU not found on Intel SMBus I801 (${probes:-no I801 adapter found}). Expected 0xc5b2 from register 0x5a at address 0x3a."
+  local path name client found
+  find_controller driver
   client=/sys/bus/i2c/devices/${found#i2c-}-003a
   if [[ ! -e $client ]]; then
     printf 'led-ugreen 0x3a\n' > "/sys/bus/i2c/devices/$found/new_device"
@@ -204,8 +245,130 @@ setup_hardware() {
     [[ $(readlink -f "$path/device") == "$(readlink -f "$client")" && -w $path/color && -w $path/blink_type ]] ||
       fail "Unexpected LED owner or missing interface: $name"
   done
+  rm -f -- "$direct_file"
   log "LED MCU bound on $found using Intel legacy protocol."
   write_status controller "$found"
+}
+
+setup_direct() {
+  local found
+  led_access=direct
+  require_commands i2cset
+  if command -v udevadm >/dev/null; then udevadm settle --timeout=5 || true; fi
+  release_driver || fail 'The loaded LED driver could not be released for direct access. Reboot to use it.'
+  find_controller direct
+  direct_bus=${found#i2c-}
+  printf '%s\n' "$direct_bus" > "$direct_file"
+  log "$1 LED MCU controlled on $found by direct access; activity flashing is simplified."
+  write_status controller "$found"
+}
+
+# Unregister the controller and unload the driver when this plugin loaded them.
+release_driver() {
+  local bus client
+  [[ -r /run/ugreen-pro-leds.owned-bus ]] || return 0
+  read -r bus < /run/ugreen-pro-leds.owned-bus || return 1
+  [[ $bus =~ ^i2c-[0-9]+$ ]] || return 1
+  client=/sys/bus/i2c/devices/${bus#i2c-}-003a
+  if [[ -e $client ]]; then printf '0x3a\n' > "/sys/bus/i2c/devices/$bus/delete_device" || return 1; fi
+  rm -f /run/ugreen-pro-leds.owned-bus
+  if module_loaded led_ugreen; then rmmod led_ugreen || return 1; fi
+  rm -f /run/ugreen-pro-leds.driver
+}
+
+# Direct access: last state sent to each LED, so unchanged values are not repeated.
+declare -A direct_state direct_color direct_level direct_failed
+
+# Send command $2 with up to four parameters to LED $1. Framing, delays, retries
+# and the status check follow the legacy protocol of vendor/kmod/led-ugreen.c.
+# The lock keeps a command and its status read together: the network worker and
+# the monitor send commands from separate processes.
+direct_command() {
+  local led=$1 command=$2 p1=${3:-0} p2=${4:-0} p3=${5:-0} p4=${6:-0} id sum attempt
+  case $led in
+    power) id=0 ;;
+    netdev) id=1 ;;
+    disk[1-4]) id=$((${led#disk} + 1)) ;;
+    *) return 1 ;;
+  esac
+  sum=$((0xa1 + command + p1 + p2 + p3 + p4))
+  for attempt in 1 2 3 4 5; do
+    (( attempt == 1 )) || pause 0.03
+    if {
+      flock -w 2 8 && pause 0.001 &&
+        i2cset -y "$direct_bus" 0x3a "$id" "$id" 0xa0 0x01 0 0 "$command" "$p1" "$p2" "$p3" "$p4" \
+          $((sum >> 8)) $((sum & 255)) i >/dev/null 2>&1 &&
+        pause 0.002 && [[ $(i2cget -y "$direct_bus" 0x3a 0x80 2>/dev/null) == 0x01 ]]
+    } 8> "$direct_lock"; then
+      [[ -z ${direct_failed[$led]:-} ]] || log "$led: LED controller accepts commands again."
+      direct_failed[$led]=''
+      return 0
+    fi
+  done
+  # Send everything again next time; report the failure once.
+  direct_state[$led]='' direct_color[$led]='' direct_level[$led]=''
+  [[ -n ${direct_failed[$led]:-} ]] || log "WARNING: $led: LED controller did not accept command $command."
+  direct_failed[$led]=1
+  return 1
+}
+
+# Show colour $2 at brightness $3 on LED $1. $4 is on (default), off, or blink
+# or breath with the on and off times $5 and $6 in milliseconds.
+direct_show() {
+  local led=$1 color=$2 level=$3 effect=${4:-on} on=${5:-0} off=${6:-0} r g b cycle state
+  (( level > 0 )) || effect=off
+  if [[ $effect == off ]]; then
+    [[ ${direct_state[$led]:-} == off ]] || direct_command "$led" 3 0 || return 1
+    direct_state[$led]=off
+    return 0
+  fi
+  if [[ ${direct_color[$led]:-} != "$color" ]]; then
+    read -r r g b <<< "$color"
+    direct_command "$led" 2 "$r" "$g" "$b" || return 1
+    direct_color[$led]=$color
+  fi
+  if [[ ${direct_level[$led]:-} != "$level" ]]; then
+    direct_command "$led" 1 "$level" || return 1
+    direct_level[$led]=$level
+  fi
+  state=$effect
+  [[ $effect == on ]] || state="$effect $on $off"
+  [[ ${direct_state[$led]:-} != "$state" ]] || return 0
+  # As with the driver, a dark LED is switched on before it blinks or breathes.
+  if [[ $effect == on || -z ${direct_state[$led]:-} || ${direct_state[$led]} == off ]]; then
+    direct_command "$led" 3 1 || return 1
+    direct_state[$led]=on
+  fi
+  [[ $effect != on ]] || return 0
+  cycle=$((on + off))
+  direct_command "$led" "$([[ $effect == blink ]] && echo 4 || echo 5)" \
+    $((cycle >> 8)) $((cycle & 255)) $((on >> 8)) $((on & 255)) || return 1
+  direct_state[$led]=$state
+}
+
+# Show bay $1 with lighting mode $2 at brightness $3; $4 = 1 while the drive is
+# active. The kernel pulses once per sampled activity; here the MCU repeats a
+# pulse every 500 ms for as long as activity continues.
+direct_bay() {
+  local led=disk$1 mode=$2 level=$3 busy=${4:-0} color pulse gap
+  bay_color color "$1"
+  case $mode in
+    off) direct_show "$led" "$color" 0 ;;
+    standby) direct_show "$led" "$color" "$level" breath 1000 1000 ;;
+    failed) direct_show "$led" "$DISK_COLOR_FAILED" "$level" blink 500 500 ;;
+    active)
+      # The driver also limits hardware blinking to at least 100 ms on and off.
+      pulse=$((DISK_PULSE_MS < 100 ? 100 : DISK_PULSE_MS))
+      gap=$((pulse > 400 ? 100 : 500 - pulse))
+      case $DISK_ACTIVITY_STYLE:$busy in
+        solid:1) direct_show "$led" "$color" "$level" blink "$gap" "$pulse" ;;
+        solid:*) direct_show "$led" "$color" "$level" ;;
+        dark:1) direct_show "$led" "$color" "$level" blink "$pulse" "$gap" ;;
+        dark:*) direct_show "$led" "$color" 0 ;;
+        *) fail "Unknown DISK_ACTIVITY_STYLE: $DISK_ACTIVITY_STYLE" ;;
+      esac ;;
+    *) fail "Unknown disk LED mode: $mode" ;;
+  esac
 }
 
 pick_network_interface() {
@@ -221,7 +384,8 @@ pick_network_interface() {
 # vary: routes without a gateway or with a nexthop ID shift them. The whole
 # input is read, so the producer never receives SIGPIPE under pipefail.
 route_field() {
-  awk -v key="$1" '!done { for (i = 1; i < NF; ++i) if ($i == key) { print $(i + 1); break }; done = 1 }'
+  # An IPv4 route through an IPv6 gateway names the family first: via inet6 fe80::1.
+  awk -v key="$1" '!done { for (i = 1; i < NF; ++i) if ($i == key) { print (key == "via" && $(i + 1) == "inet6" ? $(i + 2) : $(i + 1)); break }; done = 1 }'
 }
 
 https_reachable() {
@@ -302,9 +466,13 @@ configure_network() {
   fi
   if (( NETWORK_BRIGHTNESS == 0 )); then
     if [[ ${current_network_mode:-} != off ]]; then
-      # Brightness 0 alone turns the LED off; blink_type none would light it first.
-      printf 'none\n' > /sys/class/leds/netdev/trigger
-      printf '0\n' > /sys/class/leds/netdev/brightness
+      if [[ $led_access == direct ]]; then
+        direct_show netdev "$NETWORK_COLOR_ONLINE" 0 || return 0
+      else
+        # Brightness 0 alone turns the LED off; blink_type none would light it first.
+        printf 'none\n' > /sys/class/leds/netdev/trigger
+        printf '0\n' > /sys/class/leds/netdev/brightness
+      fi
       current_network_mode=off
     fi
     network_status off "$iface"
@@ -332,30 +500,73 @@ configure_network() {
   led_level level "$NETWORK_BRIGHTNESS" "$warning"
   if [[ ${current_network_interface:-} != "$iface" || ${current_network_mode:-} != "$mode" ||
         ${current_network_level:-} != "$level" ]]; then
-    printf 'none\n' > /sys/class/leds/netdev/trigger
-    (( level == 0 )) || printf 'none\n' > /sys/class/leds/netdev/blink_type
-    printf '%s\n' "$color" > /sys/class/leds/netdev/color
-    printf '%s\n' "$level" > /sys/class/leds/netdev/brightness
-    if [[ $mode != down ]] && (( level > 0 )); then
-      printf 'netdev\n' > /sys/class/leds/netdev/trigger
-      printf '%s\n' "$iface" > /sys/class/leds/netdev/device_name
-      printf '1\n' > /sys/class/leds/netdev/link
-      printf '1\n' > /sys/class/leds/netdev/rx
-      printf '1\n' > /sys/class/leds/netdev/tx
-      printf '100\n' > /sys/class/leds/netdev/interval
+    if [[ $led_access == direct ]]; then
+      network_busy=''
+      current_network_color=$color
+      # After a failed command, an unknown level repeats this at the next check.
+      direct_show netdev "$color" "$level" || level=''
+    else
+      printf 'none\n' > /sys/class/leds/netdev/trigger
+      (( level == 0 )) || printf 'none\n' > /sys/class/leds/netdev/blink_type
+      printf '%s\n' "$color" > /sys/class/leds/netdev/color
+      printf '%s\n' "$level" > /sys/class/leds/netdev/brightness
+      if [[ $mode != down ]] && (( level > 0 )); then
+        printf 'netdev\n' > /sys/class/leds/netdev/trigger
+        printf '%s\n' "$iface" > /sys/class/leds/netdev/device_name
+        printf '1\n' > /sys/class/leds/netdev/link
+        printf '1\n' > /sys/class/leds/netdev/rx
+        printf '1\n' > /sys/class/leds/netdev/tx
+        printf '100\n' > /sys/class/leds/netdev/interval
+      fi
     fi
     current_network_interface=$iface
     current_network_mode=$mode
     current_network_level=$level
-    log "Network LED: $mode on $iface, brightness $level."
+    [[ -z $level ]] || log "Network LED: $mode on $iface, brightness $level."
   fi
   network_status "$mode" "$iface"
 }
 
+# Workers end when the monitor was killed, so they do not disturb its restart.
+monitor_alive() { [[ -d /proc/$$ ]]; }
+
 network_worker() {
   trap - EXIT
   trap 'exit 0' TERM INT
-  while :; do configure_network; pause 5; done
+  while monitor_alive; do
+    configure_network
+    if [[ $led_access == direct ]]; then
+      next_network_check=$((SECONDS + 5))
+      while (( SECONDS < next_network_check )); do
+        poll_network_activity
+        pause "$POLL_INTERVAL"
+      done
+    else
+      pause 5
+    fi
+  done
+}
+
+# Direct access replaces the kernel netdev trigger: short dark pulses while
+# packets are received or sent, steady otherwise.
+poll_network_activity() {
+  local rx tx now
+  [[ ${current_network_mode:-} == online || ${current_network_mode:-} == offline ]] || return 0
+  (( ${current_network_level:-0} > 0 )) || return 0
+  { read -r rx < "/sys/class/net/$current_network_interface/statistics/rx_packets" &&
+    read -r tx < "/sys/class/net/$current_network_interface/statistics/tx_packets"; } 2>/dev/null || return 0
+  now=${EPOCHREALTIME//[!0-9]/}
+  if [[ ${network_counters:-} != "$current_network_interface:$rx:$tx" ]]; then
+    if [[ ${network_counters:-} == "$current_network_interface":* ]] &&
+       direct_show netdev "$current_network_color" "$current_network_level" blink 400 100; then
+      network_busy=$now
+    fi
+    network_counters=$current_network_interface:$rx:$tx
+  elif [[ -n ${network_busy:-} ]] && (( now - network_busy >= ACTIVITY_HOLD_US )) &&
+       direct_show netdev "$current_network_color" "$current_network_level"; then
+    network_busy=''
+  fi
+  return 0
 }
 
 device_on_ata_port() {
@@ -373,7 +584,8 @@ device_on_ata_port() {
 }
 
 # bay_mode holds the drive state; bay_light the lighting applied ("mode brightness").
-declare -A bay_device bay_signature bay_mode bay_light
+# bay_busy holds the time of the last activity while direct access flashes for it.
+declare -A bay_device bay_signature bay_mode bay_light bay_busy
 
 # Store in $1 the sectors read and written by device $2 (no subshell).
 # SMART commands do not change these counters.
@@ -407,6 +619,18 @@ set_bay_mode() {
   [[ ${bay_mode[$bay]:-} == "$mode" && ${bay_light[$bay]:-} == "$lighting_mode $brightness" ]] && return 0
   # An identified bay keeps flashing; its mode is applied when identification ends.
   if [[ $bay == "${identify_bay:-}" ]]; then bay_mode[$bay]=$mode; bay_light[$bay]=''; return 0; fi
+  if [[ $led_access == direct ]]; then
+    bay_busy[$bay]=''
+    bay_mode[$bay]=$mode
+    # After a failed command, the empty lighting repeats this at the next refresh.
+    if direct_bay "$bay" "$lighting_mode" "$brightness"; then
+      bay_light[$bay]="$lighting_mode $brightness"
+      log "disk$bay: $mode, brightness $brightness."
+    else
+      bay_light[$bay]=''
+    fi
+    return 0
+  fi
   path=$leds_root/disk$bay
   bay_color color "$bay"
   printf 'none\n' > "$path/trigger"
@@ -514,17 +738,26 @@ standby_bays() {
 
 synchronize_standby_breathing() {
   [[ $DISK_STANDBY_BREATHING == 1 ]] || return 0
-  local bay path
+  local bay path color
   # The MCU has no exposed shared phase. Reset all sleeping LEDs first; then
   # start their identical hardware cycles together when membership changes.
   # Writing breath alone is insufficient: the driver caches unchanged modes.
   for bay in 1 2 3 4; do
     [[ ${bay_light[$bay]:-} == standby\ * && $bay != "${identify_bay:-}" ]] || continue
+    if [[ $led_access == direct ]]; then
+      bay_color color "$bay"
+      direct_show "disk$bay" "$color" "${bay_light[$bay]#* }" || bay_light[$bay]=''
+      continue
+    fi
     path=$leds_root/disk$bay
     printf 'none\n' > "$path/blink_type"
   done
   for bay in 1 2 3 4; do
     [[ ${bay_light[$bay]:-} == standby\ * && $bay != "${identify_bay:-}" ]] || continue
+    if [[ $led_access == direct ]]; then
+      direct_bay "$bay" standby "${bay_light[$bay]#* }" || bay_light[$bay]=''
+      continue
+    fi
     path=$leds_root/disk$bay
     printf 'breath 1000 1000\n' > "$path/blink_type"
   done
@@ -534,6 +767,11 @@ bay_led_off() {
   local path
   [[ $1 != "${identify_bay:-}" ]] || return 0
   bay_light[$1]=''
+  if [[ $led_access == direct ]]; then
+    bay_busy[$1]=''
+    direct_bay "$1" off 0 || true
+    return 0
+  fi
   path=$leds_root/disk$1
   printf 'none\n' > "$path/trigger"
   printf '0\n' > "$path/brightness"
@@ -542,7 +780,7 @@ bay_led_off() {
 configure_bay() {
   local bay=$1 port=$2 led="disk$1" device path
   path=$leds_root/$led
-  [[ -d $path ]] || return 0
+  [[ $led_access == direct || -d $path ]] || return 0
   if [[ $port == 0 ]]; then
     if [[ ${bay_mode[$bay]:-} != disabled ]]; then
       bay_led_off "$bay"
@@ -575,7 +813,7 @@ configure_bay() {
 }
 
 poll_disk_activity() {
-  local bay device path signature
+  local bay device path signature now
   for bay in 1 2 3 4; do
     device=${bay_device[$bay]:-}
     [[ -n $device ]] || continue
@@ -587,9 +825,18 @@ poll_disk_activity() {
         set_bay_mode "$bay" active
       fi
       if [[ ${bay_light[$bay]:-} == active\ * && $bay != "${identify_bay:-}" ]]; then
-        printf '1\n' > "$path/shot"
+        if [[ $led_access == direct ]]; then
+          if direct_bay "$bay" active "${bay_light[$bay]#* }" 1; then bay_busy[$bay]=${EPOCHREALTIME//[!0-9]/}; fi
+        else
+          printf '1\n' > "$path/shot"
+        fi
       fi
       [[ ${UGREEN_PRO_DEBUG:-0} == 1 ]] && log "Activity on disk$bay ($device)."
+    elif [[ -n ${bay_busy[$bay]:-} && ${bay_light[$bay]:-} == active\ * && $bay != "${identify_bay:-}" ]]; then
+      now=${EPOCHREALTIME//[!0-9]/}
+      if (( now - bay_busy[$bay] >= ACTIVITY_HOLD_US )) && direct_bay "$bay" active "${bay_light[$bay]#* }"; then
+        bay_busy[$bay]=''
+      fi
     fi
     bay_signature[$bay]=$signature
   done
@@ -603,12 +850,16 @@ check_identify() {
     [[ $bay != "${identify_bay:-}" ]] || return 0
     end_identify
     identify_bay=$bay
-    path=$leds_root/disk$bay
-    printf 'none\n' > "$path/trigger"
     bay_color color "$bay"
-    printf '%s\n' "$color" > "$path/color"
-    printf '255\n' > "$path/brightness"
-    printf 'blink 200 200\n' > "$path/blink_type"
+    if [[ $led_access == direct ]]; then
+      direct_show "disk$bay" "$color" 255 blink 200 200 || true
+    else
+      path=$leds_root/disk$bay
+      printf 'none\n' > "$path/trigger"
+      printf '%s\n' "$color" > "$path/color"
+      printf '255\n' > "$path/brightness"
+      printf 'blink 200 200\n' > "$path/blink_type"
+    fi
     log "disk$bay: identify for $((until - EPOCHSECONDS)) seconds."
     return 0
   fi
@@ -649,11 +900,40 @@ bays_status() {
   last_bays_status=$status
 }
 
+# Direct access: notify once when the published plugin has a driver for the
+# running kernel. Only the kernel release is sent, as part of the requested URL.
+check_driver_update() {
+  local kernel notified='' code
+  [[ $led_access == direct ]] || return 0
+  # Unraid keeps one notification per event and second. The delay separates this
+  # one from the installer notification and gives the network time at startup.
+  : "${next_driver_check:=$((SECONDS + DRIVER_CHECK_DELAY))}"
+  (( SECONDS >= next_driver_check )) || return 0
+  kernel=$(uname -r)
+  [[ ! -r $update_notified_file ]] || read -r notified < "$update_notified_file" || true
+  next_driver_check=$((SECONDS + DRIVER_CHECK_INTERVAL))
+  [[ $notified != "$kernel" ]] || return 0
+  code=$(curl --silent --head --output /dev/null --write-out '%{http_code}' --connect-timeout 5 --max-time 15 \
+    "$modules_url/$kernel/led-ugreen.ko.sha256" 2>/dev/null || true)
+  case $code in
+    200) ;;
+    404) return 0 ;;
+    *) next_driver_check=$((SECONDS + DRIVER_CHECK_RETRY)); return 0 ;;
+  esac
+  log "A plugin update with the LED driver for kernel $kernel is available."
+  [[ -x $notify_command ]] || return 0
+  if "$notify_command" -e 'UGREEN DXP4800 Pro LEDs' -s "Update available with the LED driver for kernel $kernel" \
+    -d 'Update UGREEN DXP4800 Pro LEDs on the Plugins page to return from direct LED access to the LED driver. No restart is required.' \
+    -i normal -l /Plugins >/dev/null 2>&1; then
+    printf '%s\n' "$kernel" > "$update_notified_file"
+  fi
+}
+
 health_worker() {
   local port device mode signature
   trap - EXIT
   trap 'exit 0' TERM INT
-  while :; do
+  while monitor_alive; do
     for port in "${DISK_ATA_PORTS[@]}"; do
       device=$(device_on_ata_port "$port" || true)
       [[ -n $device ]] || continue
@@ -663,6 +943,7 @@ health_worker() {
       printf '%s %s\n' "$mode" "$signature" > "$state_dir/$device.tmp"
       mv -f "$state_dir/$device.tmp" "$state_dir/$device"
     done
+    check_driver_update
     pause "$DISK_STATUS_INTERVAL"
   done
 }
@@ -677,7 +958,8 @@ update_night() {
   [[ -n $was ]] || return 0
   if [[ $night == 1 ]]; then log 'Night mode started.'; else log 'Night mode ended.'; fi
   led_level level "$POWER_BRIGHTNESS"
-  printf '%s\n' "$level" > /sys/class/leds/power/brightness
+  if [[ $led_access == direct ]]; then direct_show power "$POWER_COLOR" "$level" || true
+  else printf '%s\n' "$level" > /sys/class/leds/power/brightness; fi
   for bay in 1 2 3 4; do
     case ${bay_mode[$bay]:-} in
       active|standby|failed) set_bay_mode "$bay" "${bay_mode[$bay]}" ;;
@@ -687,11 +969,9 @@ update_night() {
 }
 
 cleanup() {
-  local status=$? child bay
-  # An exit other than stop (TERM) after startup leaves the LEDs uncontrolled.
-  if [[ ${hardware_ready:-0} == 1 && $status != 0 ]]; then
-    notify_admin 'LED monitor stopped unexpectedly' 'LAN and drive LEDs are off. Restart monitor in LED Settings > Advanced Settings > Troubleshooting; details are in /var/log/ugreen-pro-leds.log.'
-  fi
+  local child bay
+  # A repeated stop signal must not interrupt the cleanup.
+  trap '' TERM INT
   for child in "${network_pid:-}" "${health_pid:-}"; do
     [[ -n $child ]] || continue
     kill "$child" 2>/dev/null || true
@@ -700,7 +980,13 @@ cleanup() {
     [[ -z $child ]] || wait "$child" 2>/dev/null || true
   done
   # Release LEDs managed by this monitor and turn them off. Leave power on.
-  if [[ ${hardware_ready:-0} == 1 ]]; then
+  if [[ ${hardware_ready:-0} == 1 && $led_access == direct ]]; then
+    direct_show netdev "$NETWORK_COLOR_ONLINE" 0 || true
+    for bay in 1 2 3 4; do
+      [[ ${DISK_ATA_PORTS[bay-1]} != 0 || $bay == "${identify_bay:-}" ]] || continue
+      direct_bay "$bay" off 0 || true
+    done
+  elif [[ ${hardware_ready:-0} == 1 ]]; then
     printf 'none\n' > /sys/class/leds/netdev/trigger || true
     printf '0\n' > /sys/class/leds/netdev/brightness || true
     for bay in 1 2 3 4; do
@@ -714,6 +1000,46 @@ cleanup() {
   [[ -z ${state_dir:-} ]] || rm -rf -- "$state_dir"
 }
 
+# Run the monitor and restart it after an unexpected stop, also when it was killed.
+# A normal stop and a start that never reached LED control end the supervisor.
+supervise() {
+  local status now delay time
+  local -a restarts=() recent
+  supervisor_stop=0 child=''
+  trap 'supervisor_stop=1; [[ -z $child ]] || kill "$child" 2>/dev/null || true' TERM INT
+  printf '%s\n' "$$" > "$supervisor_file"
+  rm -f -- "$started_file"
+  while :; do
+    "$0" run &
+    child=$!
+    # A signal interrupts wait before the monitor has finished its cleanup.
+    status=0; wait "$child" || status=$?
+    while kill -0 "$child" 2>/dev/null; do status=0; wait "$child" || status=$?; done
+    child=''
+    (( supervisor_stop == 0 && status != 0 )) && [[ -e $started_file ]] || break
+    printf -v now '%(%s)T' -1
+    recent=()
+    for time in "${restarts[@]}"; do (( now - time >= RESTART_WINDOW )) || recent+=("$time"); done
+    restarts=("${recent[@]}")
+    if (( ${#restarts[@]} >= ${#RESTART_DELAYS[@]} )); then
+      log "ERROR: LED monitor stopped unexpectedly (status $status) after ${#restarts[@]} automatic restarts; it stays stopped."
+      notify_admin 'LED monitor stopped unexpectedly' 'Automatic restarts did not restore it. Restart monitor in LED Settings > Advanced Settings > Troubleshooting; details are in /var/log/ugreen-pro-leds.log.'
+      break
+    fi
+    delay=${RESTART_DELAYS[${#restarts[@]}]}
+    restarts+=("$now")
+    log "WARNING: LED monitor stopped unexpectedly (status $status); restart ${#restarts[@]} of ${#RESTART_DELAYS[@]} in $delay seconds."
+    sleep "$delay" &
+    child=$!
+    wait "$child" || true
+    child=''
+    (( supervisor_stop == 0 )) || break
+  done
+  [[ $(cat "$supervisor_file" 2>/dev/null) != "$$" ]] || rm -f -- "$supervisor_file"
+  (( supervisor_stop )) && return 0
+  return "$status"
+}
+
 run() {
   exec 9> "$lock_file"
   flock -n 9 || fail 'LED monitor is already running.'
@@ -725,6 +1051,7 @@ run() {
   mkdir -p "$status_dir"
   setup_hardware
   hardware_ready=1
+  rm -rf -- /run/ugreen-pro-leds.health.*
   state_dir=$(mktemp -d /run/ugreen-pro-leds.health.XXXXXX)
   mkfifo "$state_dir/.pause"
   exec {pause_fd}<> "$state_dir/.pause"
@@ -732,19 +1059,26 @@ run() {
   update_night
   local power_level
   led_level power_level "$POWER_BRIGHTNESS"
-  printf 'none\n' > /sys/class/leds/power/trigger
-  printf 'none\n' > /sys/class/leds/power/blink_type
-  printf '%s\n' "$POWER_COLOR" > /sys/class/leds/power/color
   # The MCU can report "on" after boot while the physical power LED is dark.
-  # Cycle it so the driver sends an explicit on command instead of skipping it.
-  printf '0\n' > /sys/class/leds/power/brightness
-  sleep 0.1
-  printf '%s\n' "$power_level" > /sys/class/leds/power/brightness
+  # Cycle it so an explicit on command is sent instead of skipped.
+  if [[ $led_access == direct ]]; then
+    direct_show power "$POWER_COLOR" 0 || true
+    pause 0.1
+    direct_show power "$POWER_COLOR" "$power_level" || true
+  else
+    printf 'none\n' > /sys/class/leds/power/trigger
+    printf 'none\n' > /sys/class/leds/power/blink_type
+    printf '%s\n' "$POWER_COLOR" > /sys/class/leds/power/color
+    printf '0\n' > /sys/class/leds/power/brightness
+    sleep 0.1
+    printf '%s\n' "$power_level" > /sys/class/leds/power/brightness
+  fi
   network_worker 9>&- &
   network_pid=$!
   health_worker 9>&- &
   health_pid=$!
   printf ready > "$ready_file"
+  : > "$started_file"
   local bay next_refresh=0 next_disk_status=0 next_log_trim=$((SECONDS + 3600))
   while :; do
     if (( SECONDS >= next_refresh )); then
@@ -771,29 +1105,38 @@ run() {
   done
 }
 
+# Print the process recorded in $2 (default: the monitor) when it runs command $1.
 running_pid() {
-  local pid
+  local pid command=${1:-run} file=${2:-$pid_file}
   local -a argv=()
-  [[ -r $pid_file ]] || return 1
-  read -r pid < "$pid_file" || return 1
+  [[ -r $file ]] || return 1
+  read -r pid < "$file" || return 1
   [[ $pid =~ ^[0-9]+$ && -r /proc/$pid/cmdline ]] || return 1
   mapfile -d '' -t argv < "/proc/$pid/cmdline" || return 1
-  [[ ${argv[1]:-} == "$0" && ${argv[2]:-} == run ]] || return 1
+  [[ ${argv[1]:-} == "$0" && ${argv[2]:-} == "$command" ]] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
   printf '%s\n' "$pid"
+}
+
+# Restore the bus of the last direct access for commands sent without the monitor.
+direct_bus_recorded() {
+  [[ -r $direct_file ]] && read -r direct_bus < "$direct_file" && [[ $direct_bus =~ ^[0-9]+$ ]]
 }
 
 [[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
 
 case ${1:-} in
   run) run ;;
+  supervise) supervise ;;
   start)
     if running_pid >/dev/null && [[ -f $ready_file ]]; then
       echo 'UGREEN Pro LED monitor is already running.'
       exit 0
     fi
     if running_pid >/dev/null; then fail 'Monitor is still initializing; check status before restarting.'; fi
-    nohup "$0" run >> "$log_file" 2>&1 < /dev/null &
+    # A supervisor waiting to restart the monitor gives way to this start.
+    if pid=$(running_pid supervise "$supervisor_file"); then kill "$pid" 2>/dev/null || true; fi
+    nohup "$0" supervise >> "$log_file" 2>&1 < /dev/null &
     started_pid=$!
     for _ in {1..12}; do
       sleep 1
@@ -806,6 +1149,7 @@ case ${1:-} in
     fail "Monitor did not become ready; see $log_file."
     ;;
   stop)
+    if pid=$(running_pid supervise "$supervisor_file"); then kill "$pid" 2>/dev/null || true; fi
     if pid=$(running_pid); then
       kill "$pid" 2>/dev/null || true
       flock -w 15 "$lock_file" true || fail 'Monitor did not stop.'
@@ -823,13 +1167,27 @@ case ${1:-} in
       else
         printf '0\n' > /sys/class/leds/power/brightness
       fi
+    elif direct_bus_recorded; then
+      direct_show power "$POWER_COLOR" "$POWER_BRIGHTNESS" blink 500 500 || true
+    fi
+    ;;
+  release)
+    # Used by the uninstaller: the driver turns all LEDs off when it is released;
+    # after direct access only the power LED is still on.
+    if direct_bus_recorded; then
+      direct_show power "$POWER_COLOR" 0 || true
+      rm -f -- "$direct_file" "$direct_lock"
     fi
     ;;
   status)
     if running_pid >/dev/null && [[ -f $ready_file ]]; then
-      echo 'UGREEN Pro LED monitor is running.'
+      if [[ -f $direct_file ]]; then echo 'UGREEN Pro LED monitor is running with direct LED access.'
+      else echo 'UGREEN Pro LED monitor is running.'; fi
     elif [[ -d /usr/local/lib/ugreen-pro-leds && ! -f /usr/local/lib/ugreen-pro-leds/$(uname -r)/led-ugreen.ko ]]; then
-      echo "UGREEN Pro LED monitor is stopped: no LED driver for kernel $(uname -r). Update the plugin."
+      echo "UGREEN Pro LED monitor is stopped: no LED driver for kernel $(uname -r) and direct LED access is not running; see $log_file. Update the plugin."
+      exit 1
+    elif running_pid supervise "$supervisor_file" >/dev/null; then
+      echo 'UGREEN Pro LED monitor is starting or waiting for an automatic restart.'
       exit 1
     else
       echo 'UGREEN Pro LED monitor is stopped.'
@@ -883,6 +1241,7 @@ case ${1:-} in
     elif [[ -d /usr/local/lib/ugreen-pro-leds ]]; then
       printf 'Driver for running kernel %s: missing\n' "$(uname -r)"
     fi
+    [[ ! -f $direct_file ]] || printf 'Direct LED access in use on i2c-%s\n' "$(cat "$direct_file")"
     printf 'Packaged kernels: %s\n' "$(cd /usr/local/lib/ugreen-pro-leds 2>/dev/null && printf '%s ' */ | sed 's@/@@g' || true)"
     printf '\n== Current state\n'
     for file in controller network night bays; do

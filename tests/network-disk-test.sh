@@ -216,20 +216,13 @@ check "$sim/sys/class/leds/netdev/brightness" 179
 check "$sim/sys/class/leds/netdev/trigger" netdev
 echo 'Night mode dims or turns off the LAN LED and restores it in the day.'
 
-# An unexpected exit after startup notifies the administrator; stop and startup failures do not.
+# The supervisor, not the monitor cleanup, reports an unexpected exit.
 notify_admin() { printf '%s\n' "$1" >> "$sim/notified"; }
 mkdir -p "$status_dir"
 hardware_ready=1 network_pid='' health_pid=''
-true; cleanup
-[[ ! -e $sim/notified ]]
-mkdir -p "$status_dir"
-false || cleanup
-grep -qx 'LED monitor stopped unexpectedly' "$sim/notified"
-rm "$sim/notified"
-hardware_ready=0
 false || cleanup
 [[ ! -e $sim/notified ]]
-echo 'Unexpected monitor exits are notified once LED control has started.'
+echo 'The monitor cleanup sends no notification.'
 
 # While the Internet is unavailable, the check repeats after at most 15 seconds.
 CONNECTIVITY_INTERVAL=60 NETWORK_BRIGHTNESS=179
@@ -284,6 +277,11 @@ internet_reachable br0
 route4='default dev br0 scope link'
 internet_reachable br0
 [[ $(cat "$sim/ping") == '-6 -n -c 1 -W 2 -I br0 fe80::1 ' ]]
+# An IPv4 default route through an IPv6 gateway names the address family first.
+route4='default via inet6 fe80::2 dev br0 proto static'
+[[ $(pick_network_interface) == br0 ]]
+internet_reachable br0
+[[ $(cat "$sim/ping") == '-6 -n -c 1 -W 2 -I br0 fe80::2 ' ]]
 route4='default via 192.168.1.1 dev eth0'
 [[ $(pick_network_interface) == eth0 ]]
 internet_reachable br0

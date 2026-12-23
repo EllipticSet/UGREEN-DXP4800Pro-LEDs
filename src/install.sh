@@ -22,15 +22,17 @@ else
 fi
 step 2 'Checking compatibility'
 driver_missing=0
-# Exit status 3: only the LED driver for the running kernel is missing. During
-# system startup (before emhttpd starts), install without LED control so the
-# plugin stays installed and can be updated from the Plugins page; Unraid would
-# otherwise move it to plugins-error. A manual installation still fails.
+direct_failed=0
+# Exit status 3: only the LED driver for the running kernel is missing. The
+# monitor then uses direct LED access. If that fails too, a manual installation
+# fails, but during system startup (before emhttpd starts) the plugin installs
+# without LED control, so it can be updated from the Plugins page; Unraid would
+# otherwise move it to plugins-error.
 "$root/preflight.sh" "$root/payload/usr/local/lib/ugreen-pro-leds" || {
   preflight_status=$?
-  (( preflight_status == 3 )) && ! pgrep -x emhttpd >/dev/null || exit "$preflight_status"
+  (( preflight_status == 3 )) || exit "$preflight_status"
   driver_missing=1
-  detail 'System startup: installing without LED control until a plugin update provides this driver.'
+  detail 'Installing with direct LED access until a plugin update provides this driver.'
 }
 kernel=$(uname -r)
 (( driver_missing )) || [[ -f $root/payload/usr/local/lib/ugreen-pro-leds/$kernel/led-ugreen.ko && $(modinfo -F vermagic "$root/payload/usr/local/lib/ugreen-pro-leds/$kernel/led-ugreen.ko") == "$kernel "* ]] || { echo 'Missing or incompatible bundled LED module.' >&2; exit 1; }
@@ -128,8 +130,8 @@ fi
 # stdin is not a terminal, installpkg does not: give both a fixed width.
 tput() { echo 80; }
 export -f tput
-# Reuse any existing i2cget instead of downgrading shared tools.
-if i2cget=$(command -v i2cget); then
+# Reuse any existing i2c-tools instead of downgrading shared tools.
+if i2cget=$(command -v i2cget) && command -v i2cset >/dev/null; then
   detail "i2c-tools: using existing $i2cget"
 else
   detail 'i2c-tools: installing bundled i2c-tools 4.3'
@@ -167,19 +169,28 @@ if ! grep -q '^NIGHT_MODE=' "$plugin/settings.cfg" &&
   [[ ${mapping%)} == '1 2 3 4' ]] || detail "ATA mapping migrated from ${mapping%)} to 1 2 3 4."
 fi
 step 7 'Starting LED monitor'
-if (( driver_missing )); then
-  detail "LED monitor not started: no LED driver for kernel $kernel."
-  notify=/usr/local/emhttp/webGui/scripts/notify
-  if [[ -x $notify ]]; then
-    "$notify" -e 'UGREEN DXP4800 Pro LEDs' -s "LED driver missing for kernel $kernel" \
-      -d 'Front-panel LED control is unavailable. Update UGREEN DXP4800 Pro LEDs on the Plugins page to a version that supports this Unraid release.' \
-      -i alert -l /Plugins >/dev/null 2>&1 || true
-  fi
+if (( driver_missing )) && ! pgrep -x emhttpd >/dev/null; then
+  /usr/local/sbin/ugreen-pro-leds start | sed "s/^/      /" || direct_failed=1
 else
   /usr/local/sbin/ugreen-pro-leds start | sed "s/^/      /"
 fi
+if (( driver_missing )); then
+  level=normal
+  text='The front-panel LEDs use direct access with simplified activity flashing. A notification follows when a plugin update provides the driver.'
+  if (( direct_failed )); then
+    level=alert
+    text='Front-panel LED control is unavailable. Update UGREEN DXP4800 Pro LEDs on the Plugins page when a version supports this Unraid release.'
+    detail "LED monitor not started: no LED driver for kernel $kernel and direct LED access failed."
+  fi
+  notify=/usr/local/emhttp/webGui/scripts/notify
+  if [[ -x $notify ]]; then
+    "$notify" -e 'UGREEN DXP4800 Pro LEDs' -s "LED driver missing for kernel $kernel" \
+      -d "$text" \
+      -i "$level" -l /Plugins >/dev/null 2>&1 || true
+  fi
+fi
 # Summarize the hardware state reported by the monitor; the first connectivity check can take a few seconds.
-if (( ! driver_missing )) && [[ -d $status ]]; then
+if (( ! direct_failed )) && [[ -d $status ]]; then
   for _ in {1..12}; do [[ -f $status/network ]] && break; sleep 1; done
   [[ ! -f $status/controller ]] || detail "LED controller: $(cat "$status/controller")"
   if [[ -f $status/network ]]; then
@@ -216,8 +227,10 @@ previous=''
 rule=------------------------------------------------------------
 printf '\n%s\n' "$rule"
 if (( driver_missing )); then
-  printf ' %s\n' 'UGREEN DXP4800 Pro LEDs is installed without LED control.' "Version: $version$previous" \
-    "LED driver missing for kernel $kernel: update the plugin on the Plugins page."
+  summary='UGREEN DXP4800 Pro LEDs is installed with direct LED access.'
+  (( ! direct_failed )) || summary='UGREEN DXP4800 Pro LEDs is installed without LED control.'
+  printf ' %s\n' "$summary" "Version: $version$previous" \
+    "LED driver missing for kernel $kernel: update the plugin on the Plugins page when a version supports it."
 else
   printf ' %s\n' 'UGREEN DXP4800 Pro LEDs is installed.' "Version: $version$previous" 'Settings: LED Settings in the Settings menu'
 fi

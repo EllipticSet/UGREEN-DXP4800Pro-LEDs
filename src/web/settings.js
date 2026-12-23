@@ -445,7 +445,7 @@
     const state = data?.state;
     if (!state) return;
     const values = saved();
-    if (state.running) setText('[data-live="monitor"]', `Running, controller ${state.controller || 'unknown'}`, 'ok');
+    if (state.running) setText('[data-live="monitor"]', `Running, controller ${state.controller || 'unknown'}${state.missing_driver ? ', direct LED access' : ''}`, 'ok');
     else document.querySelectorAll('[data-live="monitor"], [data-live="lan"]').forEach(element => { element.classList.remove('ok'); element.classList.add('bad'); });
     setText('[data-state="night"]', values.NIGHT_MODE !== '1' ? 'Disabled' : state.night ? 'Active' : 'Inactive', state.night ? 'warn' : '');
     const network = state.network;
@@ -632,7 +632,7 @@
     const source = view.mode === 'live' ? 'Live state' : 'Settings preview';
     if (view.mode === 'live' && !view.live) return [source, 'Waiting for the LED monitor state.'];
     if (view.mode === 'live' && !view.live.running) {
-      return [source, view.live.missing_driver ? `LED driver missing for kernel ${view.live.missing_driver}; all LEDs are off.` : 'LED monitor stopped; the LEDs keep their last state or are off.'];
+      return [source, view.live.missing_driver ? `LED driver missing for kernel ${view.live.missing_driver} and direct LED access is not running; all LEDs are off.` : 'LED monitor stopped; the LEDs keep their last state or are off.'];
     }
     const { leds } = result;
     const lit = led => led.level > 0 ? percent(settings, led.level) : 'off';
