@@ -6,7 +6,7 @@ module_root=${1:-/usr/local/lib/ugreen-pro-leds}
 module="$module_root/$kernel/led-ugreen.ko"
 detail() { printf '      %s\n' "$*"; }
 # Exit status 3: every check passed except the LED driver for the running kernel.
-# install.sh decides whether that permits an installation without LED control.
+# install.sh then installs with direct LED access instead.
 driver_missing=0
 model=$(cat /sys/class/dmi/id/product_name 2>/dev/null || true)
 unraid_version=$(sed -n 's/^version="\([^"]*\)"$/\1/p' /etc/unraid-version 2>/dev/null || true)
@@ -25,7 +25,7 @@ bundled=$(cd "$module_root" && printf '%s\n' */ | sed 's@/$@@' | sort -V | paste
 # The error is reported after the remaining checks, as the last line before exit 3.
 driver_error=''
 if [[ ! -f $module ]]; then
-  driver_error="No packaged LED module for kernel $kernel. Update the plugin before using this kernel."
+  driver_error="No packaged LED module for kernel $kernel."
 elif [[ $(modinfo -F vermagic "$module") != "$kernel "* ]]; then
   driver_error="Wrong LED module release for kernel $kernel."
 fi

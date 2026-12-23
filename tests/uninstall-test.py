@@ -9,7 +9,7 @@ project = Path(__file__).resolve().parent.parent
 bash = os.environ.get('BASH_TEST', 'bash')
 version = VERSION
 expected_package = f'ugreen-pro-leds-{version}-x86_64-1'
-for scenario in ['loaded', 'absent', 'failure', 'still-loaded']:
+for scenario in ['loaded', 'absent', 'direct', 'failure', 'still-loaded']:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for path in ['boot/config/plugins/UGREEN-DXP4800Pro-LEDs', 'usr/local/sbin',
@@ -19,10 +19,12 @@ for scenario in ['loaded', 'absent', 'failure', 'still-loaded']:
         version_file.parent.mkdir(parents=True)
         version_file.write_text(version+'\n')
         module = root/'sys/module/led_ugreen'
-        if scenario != 'absent':
+        if scenario not in ['absent', 'direct']:
             module.mkdir()
         monitor = root/'usr/local/sbin/ugreen-pro-leds'
-        monitor.write_text('#!/bin/bash\nexit 0\n')
+        monitor.write_text(f'#!/bin/bash\necho "$1" >> "{root}/monitor-calls"\n')
+        if scenario == 'direct':
+            (root/'run/ugreen-pro-leds.direct').write_text('0\n')
         monitor.chmod(0o755)
         stop = root/'boot/config/stop'
         stop.write_text('#!/bin/bash\necho unrelated\n/usr/local/sbin/ugreen-pro-leds shutdown # UGREEN-DXP4800Pro-LEDs\n')
@@ -45,10 +47,13 @@ export -f sed rmmod removepkg modprobe
 '''
         result = subprocess.run([bash, '-c', mocks+f'"{bash}" "{script}"'],
                                 capture_output=True, text=True)
-        success = scenario in ['loaded', 'absent']
+        success = scenario in ['loaded', 'absent', 'direct']
         assert (result.returncode == 0) == success, (scenario, result.stderr)
         assert removed.exists() == success
-        assert unloaded.exists() == (scenario != 'absent')
+        assert unloaded.exists() == (scenario not in ['absent', 'direct'])
+        # After direct LED access only the power LED is still on; the monitor turns it off.
+        assert ('release' in (root/'monitor-calls').read_text().split()) == (scenario == 'direct')
+        assert ('Direct LED access ended; power LED turned off.' in result.stdout) == (scenario == 'direct')
         assert config.read_text() == 'CUSTOM=retained\n'
         assert 'echo unrelated' in stop.read_text() and '# UGREEN-DXP4800Pro-LEDs' not in stop.read_text()
         if success:

@@ -33,6 +33,7 @@ jobs:
           python3 tests/module-source-test.py
           bash tests/monitor-test.sh
           bash tests/network-disk-test.sh
+          bash tests/direct-access-test.sh
           python3 tests/preflight-test.py
           python3 tests/install-update-test.py
           python3 tests/uninstall-test.py

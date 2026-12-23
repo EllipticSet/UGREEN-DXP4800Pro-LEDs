@@ -38,6 +38,10 @@ if [[ -r /run/ugreen-pro-leds.owned-bus ]]; then
     detail "No I2C client registered on $bus."
   fi
   rm -f /run/ugreen-pro-leds.owned-bus
+elif [[ -r /run/ugreen-pro-leds.direct ]]; then
+  # Direct LED access registers no client; only the power LED is still on.
+  /usr/local/sbin/ugreen-pro-leds release
+  detail 'Direct LED access ended; power LED turned off.'
 else
   detail 'No I2C client created by the plugin.'
 fi

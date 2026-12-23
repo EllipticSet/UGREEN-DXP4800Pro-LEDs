@@ -1,5 +1,15 @@
 # Validation
 
+## Version 2.2.0
+
+Version 2.2.0 adds direct LED access as a fallback for kernels without a bundled LED module; the kernel modules and the LED commands written through them are unchanged from 2.1.2. The monitor sends the 12-byte legacy frames of `vendor/kmod/led-ugreen.c` with `i2cset`, reads the command status from register 0x80 with `i2cget`, and repeats a rejected command up to five times with the delays of the driver. Direct access is refused while another driver owns address 0x3a. While it is in use, the monitor requests the module checksum of the running kernel from the `main` branch every 6 hours, or after 15 minutes when the request fails, and notifies once per kernel and system start when it exists.
+
+The new direct access regression uses an emulated controller that accepts only correct frames and checksums. It covers the selection of the fallback, every drive and LAN indication, synchronized standby breathing, the start and end of activity flashing, Identify, night mode, rejected commands, stop, shutdown, removal and the update notification. The installation regressions cover manual and startup installations without a matching module, with working and failing direct access. A local run of the complete monitor used the bundled `i2c-tools` 4.3 binaries with emulated I2C system calls.
+
+On December 23, 2026, a test build without the `6.18.64-Unraid` module was installed on a DXP4800 Pro with Unraid 7.4.1, which released the loaded driver and started direct LED access. Colours on the Power, LAN and drive LEDs, synchronized standby breathing, drive activity flashing, Identify, colour changes with Apply and the shutdown indication worked. After a restart the LEDs returned, and the log contained no rejected commands. Installing 2.1.2 afterwards loaded the driver again without a restart. The update notification was added after this test.
+
+Unraid styles `span.warn` as a full-width highlighted block, which moved the bay number to a second line during Identify. LED Settings now overrides this style.
+
 ## Version 2.1.2
 
 Version 2.1.2 corrects the installer output, the ATA mapping migration and state details in LED Settings; the LED monitor and kernel modules are unchanged from 2.1.1. The Plugins window runs the installer with a terminal on standard input and without `TERM`, so `installpkg` and `upgradepkg` called `tput cols`, which failed, and the empty width then made `expr` fail. The installer now runs both package tools with standard input from `/dev/null` and a fixed width of 80 columns, supplied by an exported `tput` shell function. Redirecting standard input alone was not sufficient: a NAS test on Unraid 7.4.1 still showed the errors, because `installpkg` calls `tput cols` without checking for a terminal. The package banner and `PACKAGE DESCRIPTION` remain visible. The installation regression runs the installer with a terminal on standard input and without `TERM`, and fails if `upgradepkg` receives a terminal.

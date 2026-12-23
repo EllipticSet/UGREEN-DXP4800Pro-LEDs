@@ -40,12 +40,13 @@ with tempfile.TemporaryDirectory() as t:
   mocks=f'''uname() {{ echo '{kernel}'; }}
 modinfo() {{ [[ $3 == '{bundle}/payload/usr/local/lib/ugreen-pro-leds/{kernel}/led-ugreen.ko' ]] || return 1; echo '{module_kernel or kernel} SMP'; }}
 i2cget() {{ return 0; }}
+i2cset() {{ return 0; }}
 php() {{ if [[ $(cat "$2") == CUSTOM* ]]; then echo 'DISK_ATA_PORTS=(4 3 2 1)'; else cat "$2"; fi; }}
 upgradepkg() {{ [[ $3 == '{bundle}/{PKG}.txz' && -f $3 ]] || return 4; [[ ! -t 0 ]] || return 6; bash -c 'width=$(tput cols) && expr "$width" - 8' >/dev/null || return 7; {update_web} printf '%s\\n' '#!/bin/bash' 'device_on_ata_port() {{ [[ " {occupied} " == *" $1 "* ]] || return 1; printf "sd%s\\n" "$1"; }}' '[[ ${{BASH_SOURCE[0]}} != $0 ]] || {{ [[ $1 != start ]] || exit {1 if fail else 0}; }}' > '{monitor}'; chmod +x '{monitor}'; }}
 removepkg() {{ return 0; }}
 rmmod() {{ [[ $1 == led_ugreen && ! -e '{base}/rmmod-fails' ]] || return 1; rm -rf '{machine}/sys/module/led_ugreen'; }}
 pgrep() {{ [[ $* == '-x emhttpd' ]] && return {0 if emhttpd else 1}; return 1; }}
-export -f uname modinfo i2cget php upgradepkg removepkg rmmod pgrep
+export -f uname modinfo i2cget i2cset php upgradepkg removepkg rmmod pgrep
 '''
   # The Plugins window runs the installer with a terminal on stdin and no TERM.
   # The upgradepkg mock reads the width in a child process, as installpkg does.
@@ -100,17 +101,27 @@ export -f uname modinfo i2cget php upgradepkg removepkg rmmod pgrep
   r=run();assert r.returncode==0,r.stderr+r.stdout
   assert config.read_text()==f'NIGHT_MODE=0\nDISK_ATA_PORTS=({disabled})\n',config.read_text()
   assert 'ATA mapping migrated' not in r.stdout,r.stdout
- # No driver for the running kernel: a manual installation fails without changes.
+ # No driver for the running kernel: the monitor starts with direct LED access and
+ # the administrator is notified. A manual installation fails when that fails too.
  config.write_text('CUSTOM=preserved\n');prior_stop=stop.read_text()
- r=run(kernel='6.18.61-Unraid',preflight=3);assert r.returncode==3,r.stdout+r.stderr
- assert monitor.read_text()==old and '[3/8]' not in r.stdout and not (base/'notified').exists()
+ r=run(fail=True,kernel='6.18.61-Unraid',preflight=3);assert r.returncode!=0,r.stdout+r.stderr
+ assert monitor.read_text()==old and 'Step 7/8 (Starting LED monitor) failed' in r.stderr and not (base/'notified').exists(),r.stderr
+ for emhttpd in [True,False]:
+  r=run(kernel='6.18.61-Unraid',preflight=3,emhttpd=emhttpd);assert r.returncode==0,r.stdout+r.stderr
+  for text in ['Installing with direct LED access until a plugin update provides this driver.',' UGREEN DXP4800 Pro LEDs is installed with direct LED access.',
+               'LED driver missing for kernel 6.18.61-Unraid: update the plugin on the Plugins page when a version supports it.']:
+   assert text in r.stdout,(text,r.stdout)
+  assert 'LED monitor not started' not in r.stdout and 'without LED control' not in r.stdout,r.stdout
+  notified=(base/'notified').read_text();(base/'notified').unlink()
+  assert '-s|LED driver missing for kernel 6.18.61-Unraid|' in notified and 'use direct access' in notified and '-i|normal|-l|/Plugins|' in notified,notified
  # Other compatibility failures stop the installation, also during system startup.
  r=run(kernel='6.18.61-Unraid',preflight=1,emhttpd=False);assert r.returncode==1 and monitor.read_text()==old
- # During system startup the plugin installs without LED control and notifies;
- # the monitor is not started (a start would fail here).
+ # During system startup the plugin installs without LED control and notifies
+ # when direct LED access fails.
+ monitor.write_text(old)
  r=run(fail=True,kernel='6.18.61-Unraid',preflight=3,emhttpd=False);assert r.returncode==0,r.stdout+r.stderr
- for text in ['System startup: installing without LED control','[4/8] Installing files','LED monitor not started: no LED driver for kernel 6.18.61-Unraid.',
-              ' UGREEN DXP4800 Pro LEDs is installed without LED control.','LED driver missing for kernel 6.18.61-Unraid: update the plugin on the Plugins page.']:
+ for text in ['[4/8] Installing files','LED monitor not started: no LED driver for kernel 6.18.61-Unraid and direct LED access failed.',
+              ' UGREEN DXP4800 Pro LEDs is installed without LED control.','LED driver missing for kernel 6.18.61-Unraid: update the plugin on the Plugins page when a version supports it.']:
   assert text in r.stdout,(text,r.stdout)
  assert 'LED controller:' not in r.stdout and ' UGREEN DXP4800 Pro LEDs is installed.' not in r.stdout
  notified=(base/'notified').read_text()
@@ -142,4 +153,4 @@ export -f uname modinfo i2cget php upgradepkg removepkg rmmod pgrep
  r=run(kernel='6.18.64-Unraid');assert r.returncode==0 and 'LED driver: the updated driver takes effect after a reboot.' in r.stdout,r.stdout
  assert module.exists()
  (base/'rmmod-fails').unlink();module.rmdir();owned.unlink(missing_ok=True)
- print('Four-bay defaults, migration, custom mapping preservation, rollback, startup installation without a kernel driver and step-by-step output passed.')
+ print('Four-bay defaults, migration, custom mapping preservation, rollback, installation without a kernel driver and step-by-step output passed.')
