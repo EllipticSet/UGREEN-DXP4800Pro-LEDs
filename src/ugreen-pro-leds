@@ -11,6 +11,10 @@ config_file=${UGREEN_PRO_CONFIG:-$plugin_dir/settings.cfg}
 pid_file=${UGREEN_PRO_PID_FILE:-/run/ugreen-pro-leds.pid}
 lock_file=${UGREEN_PRO_LOCK_FILE:-/run/ugreen-pro-leds.lock}
 ready_file=/run/ugreen-pro-leds.ready
+# The supervisor started by "start" restarts the monitor after an unexpected stop.
+supervisor_file=${UGREEN_PRO_SUPERVISOR_FILE:-/run/ugreen-pro-leds.supervisor}
+# Written once LED control has started, so a failed start is not repeated.
+started_file=${UGREEN_PRO_STARTED_FILE:-/run/ugreen-pro-leds.started}
 log_file=${UGREEN_PRO_LOG_FILE:-/var/log/ugreen-pro-leds.log}
 status_dir=${UGREEN_PRO_STATUS_DIR:-/run/ugreen-pro-leds.status}
 identify_file=${UGREEN_PRO_IDENTIFY_FILE:-/run/ugreen-pro-leds.identify}
@@ -30,6 +34,9 @@ direct_file=${UGREEN_PRO_DIRECT_FILE:-/run/ugreen-pro-leds.direct}
 direct_lock=${UGREEN_PRO_DIRECT_LOCK:-/run/ugreen-pro-leds.i2c}
 unraid_disks_file=${UGREEN_PRO_DISKS_INI:-/var/local/emhttp/disks.ini}
 IDENTIFY_SECONDS=30
+# Seconds before each automatic restart; their number is the limit within RESTART_WINDOW.
+RESTART_DELAYS=(5 30 120)
+RESTART_WINDOW=3600
 # Direct access: an activity flash lasts until this long after the last I/O (microseconds).
 ACTIVITY_HOLD_US=450000
 MCU_PROBE_DELAY=0.2
@@ -519,10 +526,13 @@ configure_network() {
   network_status "$mode" "$iface"
 }
 
+# Workers end when the monitor was killed, so they do not disturb its restart.
+monitor_alive() { [[ -d /proc/$$ ]]; }
+
 network_worker() {
   trap - EXIT
   trap 'exit 0' TERM INT
-  while :; do
+  while monitor_alive; do
     configure_network
     if [[ $led_access == direct ]]; then
       next_network_check=$((SECONDS + 5))
@@ -922,7 +932,7 @@ health_worker() {
   local port device mode signature
   trap - EXIT
   trap 'exit 0' TERM INT
-  while :; do
+  while monitor_alive; do
     for port in "${DISK_ATA_PORTS[@]}"; do
       device=$(device_on_ata_port "$port" || true)
       [[ -n $device ]] || continue
@@ -958,11 +968,9 @@ update_night() {
 }
 
 cleanup() {
-  local status=$? child bay
-  # An exit other than stop (TERM) after startup leaves the LEDs uncontrolled.
-  if [[ ${hardware_ready:-0} == 1 && $status != 0 ]]; then
-    notify_admin 'LED monitor stopped unexpectedly' 'LAN and drive LEDs are off. Restart monitor in LED Settings > Advanced Settings > Troubleshooting; details are in /var/log/ugreen-pro-leds.log.'
-  fi
+  local child bay
+  # A repeated stop signal must not interrupt the cleanup.
+  trap '' TERM INT
   for child in "${network_pid:-}" "${health_pid:-}"; do
     [[ -n $child ]] || continue
     kill "$child" 2>/dev/null || true
@@ -991,6 +999,46 @@ cleanup() {
   [[ -z ${state_dir:-} ]] || rm -rf -- "$state_dir"
 }
 
+# Run the monitor and restart it after an unexpected stop, also when it was killed.
+# A normal stop and a start that never reached LED control end the supervisor.
+supervise() {
+  local status now delay time
+  local -a restarts=() recent
+  supervisor_stop=0 child=''
+  trap 'supervisor_stop=1; [[ -z $child ]] || kill "$child" 2>/dev/null || true' TERM INT
+  printf '%s\n' "$$" > "$supervisor_file"
+  rm -f -- "$started_file"
+  while :; do
+    "$0" run &
+    child=$!
+    # A signal interrupts wait before the monitor has finished its cleanup.
+    status=0; wait "$child" || status=$?
+    while kill -0 "$child" 2>/dev/null; do status=0; wait "$child" || status=$?; done
+    child=''
+    (( supervisor_stop == 0 && status != 0 )) && [[ -e $started_file ]] || break
+    printf -v now '%(%s)T' -1
+    recent=()
+    for time in "${restarts[@]}"; do (( now - time >= RESTART_WINDOW )) || recent+=("$time"); done
+    restarts=("${recent[@]}")
+    if (( ${#restarts[@]} >= ${#RESTART_DELAYS[@]} )); then
+      log "ERROR: LED monitor stopped unexpectedly (status $status) after ${#restarts[@]} automatic restarts; it stays stopped."
+      notify_admin 'LED monitor stopped unexpectedly' 'Automatic restarts did not restore it. Restart monitor in LED Settings > Advanced Settings > Troubleshooting; details are in /var/log/ugreen-pro-leds.log.'
+      break
+    fi
+    delay=${RESTART_DELAYS[${#restarts[@]}]}
+    restarts+=("$now")
+    log "WARNING: LED monitor stopped unexpectedly (status $status); restart ${#restarts[@]} of ${#RESTART_DELAYS[@]} in $delay seconds."
+    sleep "$delay" &
+    child=$!
+    wait "$child" || true
+    child=''
+    (( supervisor_stop == 0 )) || break
+  done
+  [[ $(cat "$supervisor_file" 2>/dev/null) != "$$" ]] || rm -f -- "$supervisor_file"
+  (( supervisor_stop )) && return 0
+  return "$status"
+}
+
 run() {
   exec 9> "$lock_file"
   flock -n 9 || fail 'LED monitor is already running.'
@@ -1002,6 +1050,7 @@ run() {
   mkdir -p "$status_dir"
   setup_hardware
   hardware_ready=1
+  rm -rf -- /run/ugreen-pro-leds.health.*
   state_dir=$(mktemp -d /run/ugreen-pro-leds.health.XXXXXX)
   mkfifo "$state_dir/.pause"
   exec {pause_fd}<> "$state_dir/.pause"
@@ -1028,6 +1077,7 @@ run() {
   health_worker 9>&- &
   health_pid=$!
   printf ready > "$ready_file"
+  : > "$started_file"
   local bay next_refresh=0 next_disk_status=0 next_log_trim=$((SECONDS + 3600))
   while :; do
     if (( SECONDS >= next_refresh )); then
@@ -1054,14 +1104,15 @@ run() {
   done
 }
 
+# Print the process recorded in $2 (default: the monitor) when it runs command $1.
 running_pid() {
-  local pid
+  local pid command=${1:-run} file=${2:-$pid_file}
   local -a argv=()
-  [[ -r $pid_file ]] || return 1
-  read -r pid < "$pid_file" || return 1
+  [[ -r $file ]] || return 1
+  read -r pid < "$file" || return 1
   [[ $pid =~ ^[0-9]+$ && -r /proc/$pid/cmdline ]] || return 1
   mapfile -d '' -t argv < "/proc/$pid/cmdline" || return 1
-  [[ ${argv[1]:-} == "$0" && ${argv[2]:-} == run ]] || return 1
+  [[ ${argv[1]:-} == "$0" && ${argv[2]:-} == "$command" ]] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
   printf '%s\n' "$pid"
 }
@@ -1075,13 +1126,16 @@ direct_bus_recorded() {
 
 case ${1:-} in
   run) run ;;
+  supervise) supervise ;;
   start)
     if running_pid >/dev/null && [[ -f $ready_file ]]; then
       echo 'UGREEN Pro LED monitor is already running.'
       exit 0
     fi
     if running_pid >/dev/null; then fail 'Monitor is still initializing; check status before restarting.'; fi
-    nohup "$0" run >> "$log_file" 2>&1 < /dev/null &
+    # A supervisor waiting to restart the monitor gives way to this start.
+    if pid=$(running_pid supervise "$supervisor_file"); then kill "$pid" 2>/dev/null || true; fi
+    nohup "$0" supervise >> "$log_file" 2>&1 < /dev/null &
     started_pid=$!
     for _ in {1..12}; do
       sleep 1
@@ -1094,6 +1148,7 @@ case ${1:-} in
     fail "Monitor did not become ready; see $log_file."
     ;;
   stop)
+    if pid=$(running_pid supervise "$supervisor_file"); then kill "$pid" 2>/dev/null || true; fi
     if pid=$(running_pid); then
       kill "$pid" 2>/dev/null || true
       flock -w 15 "$lock_file" true || fail 'Monitor did not stop.'
@@ -1129,6 +1184,9 @@ case ${1:-} in
       else echo 'UGREEN Pro LED monitor is running.'; fi
     elif [[ -d /usr/local/lib/ugreen-pro-leds && ! -f /usr/local/lib/ugreen-pro-leds/$(uname -r)/led-ugreen.ko ]]; then
       echo "UGREEN Pro LED monitor is stopped: no LED driver for kernel $(uname -r) and direct LED access is not running; see $log_file. Update the plugin."
+      exit 1
+    elif running_pid supervise "$supervisor_file" >/dev/null; then
+      echo 'UGREEN Pro LED monitor is starting or waiting for an automatic restart.'
       exit 1
     else
       echo 'UGREEN Pro LED monitor is stopped.'

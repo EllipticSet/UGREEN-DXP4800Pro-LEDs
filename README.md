@@ -108,7 +108,7 @@ The plugin uses Intel SMBus I801 and the `led-ugreen` module with `write_protoco
 - Persistent settings, input validation and atomic saves. Updates preserve settings, except for migration of older default bay mappings, and attempt rollback if the new monitor fails to start.
 - Current state of the LED monitor, LAN link and each drive bay in the corresponding tab, an on-demand connectivity check (**Check now**), drive-bay cards with the Unraid role and a 30-second identification flash.
 - Direct LED access as a fallback when no bundled LED driver matches the running kernel, for example after an Unraid update that requires a newer plugin version, with an Unraid notification when an update provides the driver.
-- An Unraid notification when the LED monitor stops unexpectedly after startup, with a link to LED Settings.
+- Automatic restart of the LED monitor after an unexpected stop, up to three times per hour, after 5, 30 and 120 seconds. If it stops again, it stays stopped and Unraid shows a notification.
 - Updates that change the LED driver load the new driver immediately; the LEDs turn off briefly while the driver is replaced. If the loaded driver cannot be unloaded, the new driver takes effect after a reboot.
 - Step-by-step installation, update and removal output with the detected system, each compatibility check, the selected driver, the settings action and a summary of the detected hardware.
 - Restart monitor and Download diagnostics controls in **Advanced Settings**, for troubleshooting and support requests.

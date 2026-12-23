@@ -1,6 +1,7 @@
 ###2.2.0
 - Control the LEDs without the LED driver when no bundled driver matches the running kernel, for example after an Unraid update. The LED monitor then sends the same commands directly to the LED controller. Colours, brightness, night mode, standby breathing, warnings, Identify and the shutdown indication work as with the driver; drive and LAN activity flashing is simplified. LED Settings and an Unraid notification report this state. The plugin checks every 6 hours whether an update provides the matching driver and sends one notification when it is available; updating to that version restores the driver without a reboot.
 - Allow a manual installation on a kernel without a bundled LED driver when direct LED access works. Previously it failed.
+- Restart the LED monitor automatically after an unexpected stop, up to three times per hour. The notification is sent only when these restarts do not restore it. Previously the LAN and drive LEDs stayed off until a manual restart.
 - Keep the bay number on one line while a drive is being identified, and show the Identifying and night mode Active states without the highlighted background added by Unraid.
 
 ###2.1.2
