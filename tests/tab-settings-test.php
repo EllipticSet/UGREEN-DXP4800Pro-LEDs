@@ -285,4 +285,40 @@ proc_close($process);
 check(substr_count($offHtml, 'class="nas-control-note"') === 3, 'The other tabs must say where to enable LED control: ' . $offErrors);
 check(preg_match_all('/aria-label="Identify bay \d" disabled/', $offHtml) === 4 && str_contains($offHtml, 'value="restart" disabled') &&
     preg_match('/class="nas-check-now"[^>]* disabled/', $offHtml) === 1 && !str_contains($offHtml, 'nas-driver-missing'), 'LED control off must disable the monitor actions.');
+// Saving LED control through the page, with and without a reachable LED controller.
+$box = sys_get_temp_dir() . '/ugreen-save-' . getmypid();
+foreach (['web', 'boot/config/plugins/UGREEN-DXP4800Pro-LEDs', 'sbin', 'run', 'lib/ugreen-pro-leds/' . php_uname('r')] as $dir) mkdir("$box/$dir", 0777, true);
+try {
+    foreach (['settings-lib.php', 'settings-controller.php', 'settings-recovery.php'] as $name) {
+        file_put_contents("$box/web/$name", strtr(file_get_contents(__DIR__ . "/../src/web/$name"),
+            ['/boot/config' => "$box/boot/config", '/usr/local/sbin' => "$box/sbin", '/usr/local/lib' => "$box/lib", '/run/ugreen' => "$box/run/ugreen", "'/run'" => "'$box/run'"]));
+    }
+    // Every start fails, as with a controller that does not answer.
+    file_put_contents("$box/sbin/ugreen-pro-leds", "#!/bin/bash\n[[ \$1 == stop ]]\n");
+    chmod("$box/sbin/ugreen-pro-leds", 0755);
+    $settings = "$box/boot/config/plugins/UGREEN-DXP4800Pro-LEDs/settings.cfg";
+    $probe = 'function csrf_terminate() {} $_SERVER["REQUEST_METHOD"] = "POST"; $_POST = json_decode($argv[1], true); require $argv[2]; echo ugreen_pro_settings_state()["ugreenNotice"];';
+    $save = static function (string $from, string $to) use ($box, $settings, $probe): array {
+        file_put_contents($settings, ugreen_pro_render_settings(['LED_CONTROL' => $from] + ugreen_pro_defaults()));
+        $posted = ['LED_CONTROL' => $to, 'POLL_INTERVAL' => '1', 'ugreen_pro_action' => 'save', 'ugreen_pro_group' => 'Advanced Settings'] + ugreen_pro_defaults();
+        $process = proc_open([PHP_BINARY, '-r', $probe, json_encode($posted), "$box/web/settings-controller.php"], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $notice = stream_get_contents($pipes[1]);
+        stream_get_contents($pipes[2]);
+        proc_close($process);
+        $saved = ugreen_pro_read_settings($settings);
+        return [$saved['LED_CONTROL'], $saved['POLL_INTERVAL'], $notice];
+    };
+    // With a packaged driver a failed change restores the previous settings.
+    touch("$box/lib/ugreen-pro-leds/" . php_uname('r') . '/led-ugreen.ko');
+    [$control, $poll, $notice] = $save('1', '0');
+    check($control === '1' && $poll === '0.5' && str_contains($notice, 'could not be applied'), "A failed change must restore the settings: $notice");
+    // Without a driver and without direct LED access the choice is kept.
+    unlink("$box/lib/ugreen-pro-leds/" . php_uname('r') . '/led-ugreen.ko');
+    foreach ([['1', '0', 'LEDs could not be changed'], ['0', '0', 'LEDs could not be changed'], ['0', '1', 'take effect after a plugin update'], ['1', '1', 'take effect after a plugin update']] as [$from, $to, $text]) {
+        [$control, $poll, $notice] = $save($from, $to);
+        check($control === $to && $poll === '1' && str_contains($notice, $text), "Settings must be kept without a reachable controller ($from to $to): $notice");
+    }
+} finally {
+    exec('rm -rf ' . escapeshellarg($box));
+}
 echo "LED control is an Advanced setting; while it is off, monitor actions are disabled.\n";

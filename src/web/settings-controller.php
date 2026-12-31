@@ -209,7 +209,8 @@ function ugreen_pro_settings_state(): array
         $missingDriver = ugreen_pro_missing_driver_kernel();
         // Without a driver, the monitor runs only while direct LED access works.
         $controlOff = $ugreenValues['LED_CONTROL'] === '0';
-        $noControl = !$controlOff && $missingDriver !== '' && !ugreen_pro_live_status(missingDriver: $missingDriver)['running'];
+        $unreachable = $missingDriver !== '' && !ugreen_pro_live_status(missingDriver: $missingDriver)['running'];
+        $noControl = !$controlOff && $unreachable;
         if ($controlOff && in_array($action, ['identify', 'restart'], true)) {
             $ugreenNotice = 'LED control is off. Enable it in Advanced Settings to use this function.';
             $ugreenNoticeClass = 'error';
@@ -277,6 +278,13 @@ function ugreen_pro_settings_state(): array
                     ($controlOff ? ' LED control is off: only the Power LED uses them now.' : ' LED control is off: Power stays on; the LAN and drive LEDs are off.');
                 else $ugreenNotice = $action === 'reset' ? 'Defaults restored for this tab and LED monitor restarted.' :
                     (count($saveGroups) > 1 ? "$savedText. LED monitor restarted." : 'Settings saved and LED monitor restarted.');
+                $ugreenNoticeClass = 'success';
+            } elseif ($unreachable) {
+                // Neither a driver nor direct LED access worked before, so the previous settings
+                // could not be applied either: keep the choice for a restart or plugin update.
+                $ugreenNotice = ($action === 'reset' ? 'Defaults restored for this tab.' : "$savedText.") .
+                    ($ugreenValues['LED_CONTROL'] === '0' ? ' LED control is off, but the LEDs could not be changed; see /var/log/ugreen-pro-leds.log.' :
+                    " They take effect after a plugin update provides the LED driver for kernel $missingDriver.");
                 $ugreenNoticeClass = 'success';
             } else {
                 $recovery = ugreen_pro_recover_settings(
