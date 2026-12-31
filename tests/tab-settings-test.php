@@ -167,7 +167,7 @@ try {
     check(ugreen_pro_link_info('eth1', $net) === ['carrier' => false, 'speed' => 10000], 'A physical port must report its own speed.');
     check(ugreen_pro_link_info('eth9', $net) === ['carrier' => null, 'speed' => null], 'A missing interface has no link data.');
     $state = ugreen_pro_live_state(ugreen_pro_live_status("$run/status", $run), "$run/disks.ini", $net);
-    check($state === ['running' => true, 'missing_driver' => '', 'controller' => 'i2c-0', 'night' => false,
+    check($state === ['running' => true, 'control_off' => false, 'missing_driver' => '', 'controller' => 'i2c-0', 'night' => false,
         'network' => ['mode' => 'online', 'interface' => 'br0.10', 'problem' => '', 'checked' => 1765130000, 'request' => '1765130000123456', 'carrier' => true, 'speed' => 2500],
         'bays' => ['1' => ['port' => 1, 'device' => 'sda', 'mode' => 'active', 'role' => 'Parity'],
             '2' => ['port' => 2, 'device' => 'sdb', 'mode' => 'standby', 'role' => 'Disk 1'],
@@ -175,6 +175,11 @@ try {
             '4' => ['port' => null, 'device' => '', 'mode' => 'starting', 'role' => null]]], 'Unexpected live state: ' . json_encode($state));
     check(!str_contains(json_encode($state), 'SERIAL'), 'The live state must not contain serial numbers.');
     unlink("$run/ugreen-pro-leds.ready");
+    touch("$run/ugreen-pro-leds.control-off");
+    $off = ugreen_pro_live_status("$run/status", $run, '6.18.61-Unraid');
+    check(ugreen_pro_live_state($off)['control_off'] === true && array_unique(array_values(ugreen_pro_live_labels($off))) === ['LED control is off'],
+        'LED control off must be reported instead of a stopped monitor or missing driver.');
+    unlink("$run/ugreen-pro-leds.control-off");
     $stoppedState = ugreen_pro_live_state(ugreen_pro_live_status("$run/status", $run, ''), "$run/disks.ini", $net);
     check($stoppedState['running'] === false && $stoppedState['network'] === null && $stoppedState['bays'] === [], 'A stopped monitor has no network or bay state.');
 } finally {
@@ -258,3 +263,62 @@ check(str_contains($source, "event.target.name !== 'PREVIEW_LIVE_DEFAULT'") && s
 check(str_contains($source, "!window.UgreenApply.dirtyForms().length) { view.mode = 'live'; autoPreview = false; }"), 'Live state must return once the edits are undone or discarded.');
 check(str_contains(file_get_contents(__DIR__ . '/../src/web/settings-controller.php'), '!array_diff($changed, ugreen_pro_page_only_keys())'), 'Saving only page settings must skip the monitor restart.');
 echo "One Apply saves several tabs in page order and rejects unknown tabs.\n";
+
+// LED control: an Advanced setting; the other tabs mention it only while it is off.
+check(in_array('LED_CONTROL', $advanced, true) && ugreen_pro_defaults()['LED_CONTROL'] === '1', 'LED control must be an Advanced setting, enabled by default.');
+check(strpos($advancedHtml, '>Monitoring</h2>') < strpos($advancedHtml, 'name="LED_CONTROL"') && !str_contains($html, 'nas-control-note'), 'LED control must sit under Monitoring without a note on other tabs.');
+$control = ugreen_pro_defaults(); $control['LED_CONTROL'] = '0';
+[$control, $errors] = ugreen_pro_validate($control);
+check(!$errors && str_contains(ugreen_pro_render_settings($control), "LED_CONTROL=0\n"), 'Disabled LED control must persist.');
+$control['LED_CONTROL'] = 'maybe';
+check(isset(ugreen_pro_validate($control)[1]['LED_CONTROL']), 'Invalid LED control value accepted.');
+check(!str_contains(ugreen_pro_recovery_notice(['settings_restored' => true, 'monitor_running' => true], true), 'monitor restarted'), 'The notice must not report a monitor while LED control is off.');
+check(ugreen_pro_restart_monitor(fn($cmd) => str_ends_with($cmd, ' status') ? 3 : 0, function () {}), 'With LED control off, Apply must succeed without a running monitor.');
+// The page with LED control off: actions are disabled and no driver warning is shown.
+$probe = 'require $argv[1]; $var = ["csrf_token" => "t"]; $off = ["LED_CONTROL" => "0"] + ugreen_pro_defaults();' .
+    ' $code = str_replace(["__DIR__", "ugreen_pro_read_settings(UGREEN_PRO_SETTINGS_FILE)"], [var_export(dirname($argv[1]), true), "\$off"], file_get_contents(dirname($argv[1]) . "/settings.php"));' .
+    ' foreach (array_keys(ugreen_pro_groups()) as $ugreenTab) eval("?>" . $code);';
+$process = proc_open([PHP_BINARY, '-r', $probe, realpath(__DIR__ . '/../src/web/settings-controller.php')], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+$offHtml = stream_get_contents($pipes[1]);
+$offErrors = stream_get_contents($pipes[2]);
+proc_close($process);
+check(substr_count($offHtml, 'class="nas-control-note"') === 3, 'The other tabs must say where to enable LED control: ' . $offErrors);
+check(preg_match_all('/aria-label="Identify bay \d" disabled/', $offHtml) === 4 && str_contains($offHtml, 'value="restart" disabled') &&
+    preg_match('/class="nas-check-now"[^>]* disabled/', $offHtml) === 1 && !str_contains($offHtml, 'nas-driver-missing'), 'LED control off must disable the monitor actions.');
+// Saving LED control through the page, with and without a reachable LED controller.
+$box = sys_get_temp_dir() . '/ugreen-save-' . getmypid();
+foreach (['web', 'boot/config/plugins/UGREEN-DXP4800Pro-LEDs', 'sbin', 'run', 'lib/ugreen-pro-leds/' . php_uname('r')] as $dir) mkdir("$box/$dir", 0777, true);
+try {
+    foreach (['settings-lib.php', 'settings-controller.php', 'settings-recovery.php'] as $name) {
+        file_put_contents("$box/web/$name", strtr(file_get_contents(__DIR__ . "/../src/web/$name"),
+            ['/boot/config' => "$box/boot/config", '/usr/local/sbin' => "$box/sbin", '/usr/local/lib' => "$box/lib", '/run/ugreen' => "$box/run/ugreen", "'/run'" => "'$box/run'"]));
+    }
+    // Every start fails, as with a controller that does not answer.
+    file_put_contents("$box/sbin/ugreen-pro-leds", "#!/bin/bash\n[[ \$1 == stop ]]\n");
+    chmod("$box/sbin/ugreen-pro-leds", 0755);
+    $settings = "$box/boot/config/plugins/UGREEN-DXP4800Pro-LEDs/settings.cfg";
+    $probe = 'function csrf_terminate() {} $_SERVER["REQUEST_METHOD"] = "POST"; $_POST = json_decode($argv[1], true); require $argv[2]; echo ugreen_pro_settings_state()["ugreenNotice"];';
+    $save = static function (string $from, string $to) use ($box, $settings, $probe): array {
+        file_put_contents($settings, ugreen_pro_render_settings(['LED_CONTROL' => $from] + ugreen_pro_defaults()));
+        $posted = ['LED_CONTROL' => $to, 'POLL_INTERVAL' => '1', 'ugreen_pro_action' => 'save', 'ugreen_pro_group' => 'Advanced Settings'] + ugreen_pro_defaults();
+        $process = proc_open([PHP_BINARY, '-r', $probe, json_encode($posted), "$box/web/settings-controller.php"], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $notice = stream_get_contents($pipes[1]);
+        stream_get_contents($pipes[2]);
+        proc_close($process);
+        $saved = ugreen_pro_read_settings($settings);
+        return [$saved['LED_CONTROL'], $saved['POLL_INTERVAL'], $notice];
+    };
+    // With a packaged driver a failed change restores the previous settings.
+    touch("$box/lib/ugreen-pro-leds/" . php_uname('r') . '/led-ugreen.ko');
+    [$control, $poll, $notice] = $save('1', '0');
+    check($control === '1' && $poll === '0.5' && str_contains($notice, 'could not be applied'), "A failed change must restore the settings: $notice");
+    // Without a driver and without direct LED access the choice is kept.
+    unlink("$box/lib/ugreen-pro-leds/" . php_uname('r') . '/led-ugreen.ko');
+    foreach ([['1', '0', 'LEDs could not be changed'], ['0', '0', 'LEDs could not be changed'], ['0', '1', 'take effect after a plugin update'], ['1', '1', 'take effect after a plugin update']] as [$from, $to, $text]) {
+        [$control, $poll, $notice] = $save($from, $to);
+        check($control === $to && $poll === '1' && str_contains($notice, $text), "Settings must be kept without a reachable controller ($from to $to): $notice");
+    }
+} finally {
+    exec('rm -rf ' . escapeshellarg($box));
+}
+echo "LED control is an Advanced setting; while it is off, monitor actions are disabled.\n";

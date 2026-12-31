@@ -314,6 +314,9 @@ body.nas-apply-pending .nas-front-settings .actions button[value=save] { display
   .nas-front-settings .nas-led-strip .nas-led-power { width: 30px; }
 }
 
+/* Shown on the other tabs only while LED control is off. */
+.nas-front-settings .nas-control-note { margin: 0 0 16px; font-size: .92em; opacity: .75; }
+
 /* Azure and Gray set an !important hover background on every button; keep the plugin's own hover colours. */
 .nas-front-settings .nas-front-image button.nas-hot[type=button]:hover { background-color: #ff8c2824 !important; }
 .nas-front-settings button.nas-swatch[type=button]:hover { background-color: var(--swatch) !important; }

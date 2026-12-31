@@ -41,6 +41,16 @@ Releases follow `MAJOR.MINOR.PATCH`: patch versions contain fixes, minor version
 
 </details>
 
+### LED control
+
+**Advanced Settings → Monitoring → LED control** is enabled by default. When it is disabled and **Apply** is selected:
+
+- The LED monitor is stopped and the LED driver is unloaded. The Power LED stays on in its configured colour and brightness; the LAN and drive LEDs are off. Night mode, warnings, Identify, **Check now** and the shutdown indication are not available. The other tabs show that LED control is off.
+- The choice is kept after plugin updates and system restarts. At each system startup, the plugin sets this LED state once and then no longer uses the LED controller. If another LED driver is loaded, the LEDs are not changed.
+- Settings can still be changed and saved. The Power LED follows its colour and brightness after **Apply**; all other settings take effect when LED control is enabled. **Restore tab defaults** in Advanced Settings enables LED control.
+
+Some LED tools refuse to start while this plugin is installed, even with LED control disabled. Remove the plugin to use them.
+
 ### Front-panel preview
 
 One image of the front panel serves the **Power LED**, **LAN LED** and **Drives LEDs** tabs. It highlights the LEDs of the active tab with an orange outline and dims the others; Drives LEDs uses one rounded rectangle around all four drive LEDs. On wide screens the image stays in view while the settings scroll. Selecting the power button, the LAN LED or a drive bay in the image opens its tab; a selected bay is also outlined and marked in the **Drives LEDs** tab. **Advanced Settings** shows no image.
@@ -64,7 +74,7 @@ The **Power LED**, **LAN LED** and **Drives LEDs** tabs show a **Current state**
 - **LAN LED**, above the settings: link state and speed, the interface in use, Internet availability and the time of the last connectivity check with its method, including a missing interface or default route. **Check now** runs a connectivity check immediately and reports the result; no check is started when the monitor is stopped or still starting, the LAN LED brightness is 0 or there is no network link, and the reason is shown. **Check now** is not offered when **Connectivity check** is set to **Always online when linked**.
 - **Drives LEDs**, above the settings: one card per drive bay, from left to right, with the Unraid role (Parity, Disk 1 or the pool device name), the state (Active, Standby, Warning, Empty, Disabled or Identifying), the mapped ATA port and drive, the bay colour when **Colour per bay** is enabled, and an **Identify** button. Selecting a card marks the bay in the preview.
 
-When the monitor is stopped, the summaries report it; **Apply** restarts the monitor.
+When the monitor is stopped, the summaries report it; **Apply** restarts the monitor, unless **LED control** is disabled.
 
 ### Colour per bay
 
@@ -100,6 +110,7 @@ The plugin uses Intel SMBus I801 and the `led-ugreen` module with `write_protoco
 ## Features
 
 - Four native Unraid tabs: **Power LED**, **LAN LED**, **Drives LEDs**, and **Advanced Settings**. One **Apply** saves the changes made in all tabs, and an Apply bar lists the tabs with unsaved changes. Each tab has its own restore-defaults control, with help available by clicking a setting name.
+- Optional **LED control** setting in **Advanced Settings** that stops controlling the LEDs, with Power on and the LAN and drive LEDs off, and keeps that choice after updates and restarts.
 - One front-panel image for the Power LED, LAN LED and Drives LEDs tabs, with a clickable power button, LAN LED and drive bays, a Settings preview that shows the indication of the setting being edited and a Live state view of the running monitor, including the Unraid role of each bay.
 - Adjustable colours with preset swatches, optionally a different healthy colour for each drive bay, and brightness sliders shown as percentages in 10% steps or as raw controller values. The default brightness is 70%.
 - Optional night mode that lowers or turns off the LEDs during a daily period, with warnings kept at normal brightness by default and a timeline of the night period.
@@ -260,7 +271,7 @@ Stop LED monitoring:
 /usr/local/sbin/ugreen-pro-leds stop
 ```
 
-The stop command releases the LED triggers and turns off the configured drive LEDs. The Power LED remains on, so use `status` to confirm whether the monitor is running. The command stops monitoring without shutting down the NAS. Logs are kept in RAM; settings remain on the boot device.
+The stop command releases the LED triggers and turns off the configured drive LEDs. The Power LED remains on, so use `status` to confirm whether the monitor is running. The monitor starts again after a system restart, a plugin update or **Apply**; to keep it off, disable **LED control** in Advanced Settings. The command stops monitoring without shutting down the NAS. Logs are kept in RAM; settings remain on the boot device.
 
 For questions, use the [Unraid forum support topic](https://forums.unraid.net/topic/201027-plugin-ugreen-dxp4800-pro-leds/). To report a problem or suggest a change, open a [GitHub issue](https://github.com/EllipticSet/UGREEN-DXP4800Pro-LEDs/issues). Describe what happened and attach the diagnostics report, or include the Unraid, kernel and plugin versions with the relevant status and log output. Remove private information before posting.
 
@@ -268,7 +279,7 @@ For questions, use the [Unraid forum support topic](https://forums.unraid.net/to
 
 Remove the plugin from **Plugins** in Unraid. Saved settings and shared `i2c-tools` are retained. The removal output lists each step: stopping the LED monitor, removing the shutdown hook, releasing the LED controller, unloading the LED driver and removing the package files.
 
-Removal turns off all front-panel LEDs, including Power. The monitor stops first, then the LED controller is unregistered and the kernel turns off every LED it releases; after direct LED access, the plugin turns off the Power LED itself. This is expected behavior.
+Removal turns off all front-panel LEDs, including Power. The monitor stops first, then the LED controller is unregistered and the kernel turns off every LED it releases; after direct LED access, the plugin turns off the Power LED itself. This is expected behavior. When **LED control** is disabled, removal leaves the LEDs unchanged.
 
 During installation, the plugin adds its own shutdown-hook line to `/boot/config/stop`. Removal deletes that line and leaves other commands intact. If removal is incomplete or the old LED module remains loaded, reboot before installing another LED controller.
 
