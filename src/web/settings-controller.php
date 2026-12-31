@@ -25,7 +25,8 @@ function ugreen_pro_restart_monitor(?callable $command = null, ?callable $pause 
     }
     for ($attempt = 0; $attempt < 3; ++$attempt) {
         $pause();
-        if ($command('/usr/local/sbin/ugreen-pro-leds status') === 0) {
+        // Status 3: LED control is off, so start only set the LEDs and no monitor runs.
+        if (in_array($command('/usr/local/sbin/ugreen-pro-leds status'), [0, 3], true)) {
             return true;
         }
     }
@@ -55,7 +56,8 @@ function ugreen_pro_live_status(string $statusDir = '/run/ugreen-pro-leds.status
 {
     $pid = trim((string)@file_get_contents("$runDir/ugreen-pro-leds.pid"));
     $running = is_file("$runDir/ugreen-pro-leds.ready") && preg_match('/^\d+$/', $pid) && is_dir("/proc/$pid");
-    $status = ['running' => $running, 'missing_driver' => $missingDriver ?? ugreen_pro_missing_driver_kernel(),
+    // Written by the monitor command while LED control is off.
+    $status = ['running' => $running, 'control_off' => is_file("$runDir/ugreen-pro-leds.control-off"), 'missing_driver' => $missingDriver ?? ugreen_pro_missing_driver_kernel(),
         'controller' => '', 'night' => false, 'network' => [], 'bays' => []];
     if (!$running) return $status;
     $status['controller'] = trim((string)@file_get_contents("$statusDir/controller"));
@@ -74,6 +76,11 @@ function ugreen_pro_live_status(string $statusDir = '/run/ugreen-pro-leds.status
 // Plain-text labels keyed by data-live element; escaped by the page and set as text by settings.js.
 function ugreen_pro_live_labels(array $status): array
 {
+    if (!$status['running'] && ($status['control_off'] ?? false)) {
+        $off = ['monitor' => 'LED control is off', 'lan' => 'LED control is off'];
+        for ($bay = 1; $bay <= 4; ++$bay) $off["bay$bay"] = 'LED control is off';
+        return $off;
+    }
     if (!$status['running'] && ($status['missing_driver'] ?? '') !== '') {
         $missing = ['monitor' => "LED monitor not started: no LED driver for kernel {$status['missing_driver']} and direct LED access failed. Update the plugin on the Plugins page.",
             'lan' => 'LED driver missing'];
@@ -156,7 +163,7 @@ function ugreen_pro_link_info(string $iface, string $sysNet = '/sys/class/net', 
 // the page renders them as text.
 function ugreen_pro_live_state(array $status, string $disksIni = '/var/local/emhttp/disks.ini', string $sysNet = '/sys/class/net'): array
 {
-    $state = ['running' => $status['running'], 'missing_driver' => $status['missing_driver'] ?? '',
+    $state = ['running' => $status['running'], 'control_off' => $status['control_off'] ?? false, 'missing_driver' => $status['missing_driver'] ?? '',
         'controller' => $status['controller'] ?? '', 'night' => $status['night'] ?? false, 'network' => null, 'bays' => []];
     if (!$status['running']) return $state;
     $network = $status['network'] ?? [];
@@ -201,7 +208,14 @@ function ugreen_pro_settings_state(): array
         $submittedGroup = $_POST['ugreen_pro_group'] ?? '';
         $missingDriver = ugreen_pro_missing_driver_kernel();
         // Without a driver, the monitor runs only while direct LED access works.
-        $noControl = $missingDriver !== '' && !ugreen_pro_live_status(missingDriver: $missingDriver)['running'];
+        $controlOff = $ugreenValues['LED_CONTROL'] === '0';
+        $unreachable = $missingDriver !== '' && !ugreen_pro_live_status(missingDriver: $missingDriver)['running'];
+        $noControl = !$controlOff && $unreachable;
+        if ($controlOff && in_array($action, ['identify', 'restart'], true)) {
+            $ugreenNotice = 'LED control is off. Enable it in Advanced Settings to use this function.';
+            $ugreenNoticeClass = 'error';
+            return $state = compact('ugreenValues', 'ugreenErrors', 'ugreenNotice', 'ugreenNoticeClass');
+        }
         if ($noControl && $action === 'identify') {
             $ugreenNotice = "LED control is unavailable: no LED driver for kernel $missingDriver and direct LED access is not running. Update the plugin on the Plugins page.";
             $ugreenNoticeClass = 'error';
@@ -250,7 +264,7 @@ function ugreen_pro_settings_state(): array
             } elseif (!ugreen_pro_write_atomic($ugreenSettingsPath, ugreen_pro_render_settings($ugreenValues))) {
                 $ugreenNotice = 'Could not save settings to the Unraid boot device.';
                 $ugreenNoticeClass = 'error';
-            } elseif ($noControl) {
+            } elseif ($noControl && $ugreenValues['LED_CONTROL'] !== '0') {
                 // Direct LED access does not run either; keep the settings for the plugin update that adds the driver.
                 $ugreenNotice = ($action === 'reset' ? 'Defaults restored for this tab.' : "$savedText.") .
                     " They take effect after a plugin update provides the LED driver for kernel $missingDriver.";
@@ -260,15 +274,24 @@ function ugreen_pro_settings_state(): array
                 $ugreenNotice = $action === 'reset' ? 'Defaults restored for this tab.' : "$savedText.";
                 $ugreenNoticeClass = 'success';
             } elseif (ugreen_pro_restart_monitor()) {
-                $ugreenNotice = $action === 'reset' ? 'Defaults restored for this tab and LED monitor restarted.' :
+                if ($ugreenValues['LED_CONTROL'] === '0') $ugreenNotice = ($action === 'reset' ? 'Defaults restored for this tab.' : "$savedText.") .
+                    ($controlOff ? ' LED control is off: only the Power LED uses them now.' : ' LED control is off: Power stays on; the LAN and drive LEDs are off.');
+                else $ugreenNotice = $action === 'reset' ? 'Defaults restored for this tab and LED monitor restarted.' :
                     (count($saveGroups) > 1 ? "$savedText. LED monitor restarted." : 'Settings saved and LED monitor restarted.');
+                $ugreenNoticeClass = 'success';
+            } elseif ($unreachable) {
+                // Neither a driver nor direct LED access worked before, so the previous settings
+                // could not be applied either: keep the choice for a restart or plugin update.
+                $ugreenNotice = ($action === 'reset' ? 'Defaults restored for this tab.' : "$savedText.") .
+                    ($ugreenValues['LED_CONTROL'] === '0' ? ' LED control is off, but the LEDs could not be changed; see /var/log/ugreen-pro-leds.log.' :
+                    " They take effect after a plugin update provides the LED driver for kernel $missingDriver.");
                 $ugreenNoticeClass = 'success';
             } else {
                 $recovery = ugreen_pro_recover_settings(
                     $ugreenSettingsPath, $previous, 'ugreen_pro_restart_monitor'
                 );
                 $ugreenValues = ugreen_pro_read_settings($ugreenSettingsPath);
-                $ugreenNotice = ugreen_pro_recovery_notice($recovery);
+                $ugreenNotice = ugreen_pro_recovery_notice($recovery, $controlOff || in_array('LED_CONTROL', $changed, true));
                 $ugreenNoticeClass = 'error';
             }
         } else {
@@ -334,6 +357,8 @@ function ugreen_pro_groups(): array
 
             ['DISK_ATA_PORTS', 'ATA ports for bays 1–4', 'text', 'ATA ports in left-to-right bay order; default: 1 2 3 4. Zero disables a bay; other ports must be unique. Physical ports, not array disk numbers. See mapping guide; Apply activates changes.'],
 
+            ['LED_CONTROL', 'LED control', 'select', 'Enabled (default): the plugin controls the front-panel LEDs. Disabled: the LED monitor stops and the LED driver is released; Power stays on in its colour, and the LAN and drive LEDs are off, also after updates and restarts. Apply activates changes.',
+                ['1' => 'Enabled', '0' => 'Disabled']],
             ['POLL_INTERVAL', 'Poll interval (seconds)', 'number', 'I/O sampling: 0.1–5 s; default: 0.5. Shorter intervals improve responsiveness but increase monitoring work; longer intervals group I/O and delay pulses. Standby/failure timing is unchanged.', 0.1, 5, 0.1],
             ['REFRESH_INTERVAL', 'Drive detection refresh (seconds)', 'number', 'Drive detection: 1–3600 s; default: 15. New drives are monitored automatically; initially empty bays stay off. Disappearance can trigger warnings, including intentional removal.', 1, 3600],
             ['DISK_STATUS_INTERVAL', 'SMART refresh (seconds)', 'number', 'Non-waking standby/SMART rounds: 10–3600 s; default: 60. Standby follows its breathing setting; explicit SMART failure flashes. Failed queries alone are not failures. Individual check durations can delay updates.', 10, 3600],

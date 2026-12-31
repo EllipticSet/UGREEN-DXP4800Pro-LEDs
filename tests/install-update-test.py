@@ -127,6 +127,14 @@ export -f uname modinfo i2cget i2cset php upgradepkg removepkg rmmod pgrep
  notified=(base/'notified').read_text()
  assert '-s|LED driver missing for kernel 6.18.61-Unraid|' in notified and '-i|alert|-l|/Plugins|' in notified,notified
  assert monitor.read_text()!=old and config.read_text()=='CUSTOM=preserved\n' and stop.read_text()==prior_stop
+ # LED control turned off stays off; a failure to set the LEDs does not undo the update.
+ (base/'notified').unlink();config.write_text('NIGHT_MODE=0\nLED_CONTROL=0\n')
+ for fail in [False,True]:
+  r=run(fail=fail,kernel='6.18.61-Unraid',preflight=3);assert r.returncode==0,r.stdout+r.stderr
+  assert 'LED control is off: enable it in LED Settings' in r.stdout and 'with direct LED access.' not in r.stdout,r.stdout
+  assert ('The LEDs could not be set' in r.stdout)==fail and not (base/'notified').exists()
+  assert config.read_text()=='NIGHT_MODE=0\nLED_CONTROL=0\n'
+ config.write_text('CUSTOM=preserved\n')
  # A loaded driver that differs from the bundled one is unloaded so the new one starts now.
  module=machine/'sys/module/led_ugreen'; owned=machine/'run/ugreen-pro-leds.owned-bus'; recorded=machine/'run/ugreen-pro-leds.driver'
  client=machine/'sys/bus/i2c/devices/0-003a'; delete=machine/'sys/bus/i2c/devices/i2c-0/delete_device'

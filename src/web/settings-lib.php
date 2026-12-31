@@ -6,6 +6,7 @@ const UGREEN_PRO_SETTINGS_FILE = '/boot/config/plugins/UGREEN-DXP4800Pro-LEDs/se
 function ugreen_pro_defaults(): array
 {
     return [
+        'LED_CONTROL' => '1',
         'PREVIEW_LIVE_DEFAULT' => '1',
         'BRIGHTNESS_MODE' => 'percent',
         'NIGHT_MODE' => '0',
@@ -158,6 +159,8 @@ function ugreen_pro_validate(array $input): array
             if (!in_array($value, ['https', 'gateway', 'none'], true)) {
                 $errors[$key] = 'Choose a connectivity method.';
             }
+        } elseif ($key === 'LED_CONTROL') {
+            if (!in_array($value, ['0', '1'], true)) $errors[$key] = 'Choose whether LED control is enabled.';
         } elseif ($key === 'PREVIEW_LIVE_DEFAULT') {
             if (!in_array($value, ['0', '1'], true)) $errors[$key] = 'Choose whether LED Settings opens with Live state.';
         } elseif ($key === 'DISK_COLOR_PER_BAY') {

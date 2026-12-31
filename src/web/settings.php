@@ -17,13 +17,16 @@ $ugreenMonitorStatus = ugreen_pro_live_status(missingDriver: $ugreenMissingDrive
 // Without a driver the monitor uses direct LED access; when that fails too, no control works.
 $ugreenDirect = $ugreenMissingDriver !== '' && $ugreenMonitorStatus['running'];
 $ugreenNoControl = $ugreenMissingDriver !== '' && !$ugreenDirect;
+// LED control switched off: the monitor does not run and its actions are unavailable.
+$ugreenSaved = ugreen_pro_read_settings(UGREEN_PRO_SETTINGS_FILE);
+$ugreenControlOff = $ugreenSaved['LED_CONTROL'] === '0';
+$ugreenNoActions = $ugreenNoControl || $ugreenControlOff;
 $ugreenLiveStatus = $tabKey === 'advanced' ? null : $ugreenMonitorStatus;
 $ugreenLive = $ugreenLiveStatus === null ? [] : ugreen_pro_live_labels($ugreenLiveStatus);
 // Saved values for the Live state preview; form fields supply the Settings preview.
 $ugreenPreviewKeys = ['POWER_COLOR', 'POWER_BRIGHTNESS', 'NETWORK_COLOR_ONLINE', 'NETWORK_COLOR_OFFLINE', 'NETWORK_BRIGHTNESS',
     'DISK_COLOR', 'DISK_COLOR_PER_BAY', 'DISK_COLOR_BAY1', 'DISK_COLOR_BAY2', 'DISK_COLOR_BAY3', 'DISK_COLOR_BAY4', 'DISK_COLOR_FAILED', 'DISK_BRIGHTNESS', 'DISK_STANDBY_BREATHING', 'DISK_ACTIVITY_STYLE', 'DISK_PULSE_MS',
     'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_START', 'NIGHT_END', 'NIGHT_BRIGHTNESS', 'NIGHT_KEEP_WARNINGS', 'CONNECTIVITY_METHOD'];
-$ugreenSaved = ugreen_pro_read_settings(UGREEN_PRO_SETTINGS_FILE);
 $ugreenPreviewSaved = array_intersect_key($ugreenSaved, array_flip($ugreenPreviewKeys));
 $ugreenState = $ugreenLiveStatus === null ? null : ugreen_pro_live_state($ugreenLiveStatus);
 // Short bay states for the bay cards; settings.js keeps them current.
@@ -35,7 +38,7 @@ $categoryStarts = [
     'BRIGHTNESS_MODE' => 'Brightness',
     'NIGHT_MODE' => 'Night mode',
     'CONNECTIVITY_METHOD' => 'Connectivity',
-    'POLL_INTERVAL' => 'Monitoring',
+    'LED_CONTROL' => 'Monitoring',
     'NETWORK_COLOR_ONLINE' => 'Colours',
     'NETWORK_INTERFACE' => 'Interface',
     'DISK_COLOR_PER_BAY' => 'Colours',
@@ -47,7 +50,7 @@ $ugreenNightFields = ['NIGHT_START', 'NIGHT_END', 'NIGHT_BRIGHTNESS', 'NIGHT_KEE
 $ugreenShowWhen = ['CONNECTIVITY_URL' => 'CONNECTIVITY_METHOD=https', 'CONNECTIVITY_FALLBACK_URL' => 'CONNECTIVITY_METHOD=https',
     'CONNECTIVITY_INTERVAL' => 'CONNECTIVITY_METHOD=https,gateway', 'DISK_COLOR' => 'DISK_COLOR_PER_BAY=0'];
 // Settings added by a release; settings.js marks them as new the first time they are shown.
-$ugreenNewFeatures = ['DISK_COLOR_PER_BAY' => '2.1.0-per-bay-colours'];
+$ugreenNewFeatures = ['DISK_COLOR_PER_BAY' => '2.1.0-per-bay-colours', 'LED_CONTROL' => '2.2.2-led-control'];
 $tabDescriptions = [
     'power' => 'Power indication while running and during shutdown.',
     'lan' => 'Network activity and connectivity status.',
@@ -70,7 +73,10 @@ $tabDescriptions = [
 </script>
 <?php endif; ?>
 <div class="nas-front-settings" data-led-tab="<?= $tabKey ?>">
-  <?php if ($ugreenMissingDriver !== ''): ?>
+  <?php if ($ugreenControlOff && $tabKey !== 'advanced'): ?>
+  <p class="nas-control-note" role="status">LED control is off. It can be enabled in Advanced Settings, under Monitoring.</p>
+  <?php endif; ?>
+  <?php if ($ugreenMissingDriver !== '' && !$ugreenControlOff): ?>
   <div class="nas-feedback <?= $ugreenDirect ? 'warning' : 'error' ?> nas-driver-missing" role="<?= $ugreenDirect ? 'status' : 'alert' ?>">
     <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
     <span><strong>LED driver missing for kernel <?= ugreen_pro_escape($ugreenMissingDriver) ?>.</strong> <?php if ($ugreenDirect): ?>The LEDs use direct access with simplified activity flashing. Unraid shows a notification when a plugin update with the driver for this kernel is available on the <a href="/Plugins">Plugins page</a>.<?php else: ?>Front-panel LED control is unavailable. Update UGREEN DXP4800 Pro LEDs on the <a href="/Plugins">Plugins page</a>. Settings can still be saved and take effect after the update.<?php endif; ?></span>
@@ -109,7 +115,7 @@ $tabDescriptions = [
         <div class="nas-state-grid">
           <div><span class="nas-state-key">LED monitor</span><span class="nas-state-value" data-live="monitor"><?= ugreen_pro_escape($ugreenLive['monitor']) ?></span></div>
           <div><span class="nas-state-key">Night mode</span><span class="nas-state-value" data-state="night"><?= $ugreenSaved['NIGHT_MODE'] === '1' ? (($ugreenState['night'] ?? false) ? 'Active' : 'Inactive') : 'Disabled' ?></span></div>
-          <div><span class="nas-state-key">LED driver</span><span class="nas-state-value"><?= ugreen_pro_escape($ugreenMissingDriver !== '' ? ($ugreenDirect ? 'Direct access, no driver for ' : 'Missing for kernel ') . $ugreenMissingDriver : 'led-ugreen, kernel ' . php_uname('r')) ?></span></div>
+          <div><span class="nas-state-key">LED driver</span><span class="nas-state-value"><?= ugreen_pro_escape($ugreenControlOff ? 'Not in use' : ($ugreenMissingDriver !== '' ? ($ugreenDirect ? 'Direct access, no driver for ' : 'Missing for kernel ') . $ugreenMissingDriver : 'led-ugreen, kernel ' . php_uname('r'))) ?></span></div>
         </div>
       </section>
       <?php elseif ($tabKey === 'lan'): ?>
@@ -123,7 +129,7 @@ $tabDescriptions = [
         </div>
         <p class="nas-state-problem" data-state="problem" hidden></p>
         <div class="nas-state-actions" data-connectivity="<?= ugreen_pro_escape($ugreenSaved['CONNECTIVITY_METHOD']) ?>" hidden>
-          <button type="button" class="nas-check-now" data-csrf="<?= ugreen_pro_escape($ugreenCsrf) ?>"<?= $ugreenNoControl ? ' disabled' : '' ?>>Check now</button>
+          <button type="button" class="nas-check-now" data-csrf="<?= ugreen_pro_escape($ugreenCsrf) ?>"<?= $ugreenNoActions ? ' disabled' : '' ?>>Check now</button>
           <span class="nas-check-result" role="status"></span>
         </div>
       </section>
@@ -137,11 +143,11 @@ $tabDescriptions = [
           <?php for ($bay = 1; $bay <= 4; ++$bay):
             $ugreenBay = $ugreenState['bays'][(string)$bay] ?? ['mode' => 'starting', 'role' => null, 'device' => '', 'port' => null];
             [$ugreenPillText, $ugreenPillClass] = $ugreenBayPills[$ugreenBay['mode']] ?? [$ugreenBay['mode'], 'muted'];
-            if (!($ugreenState['running'] ?? false)) [$ugreenPillText, $ugreenPillClass] = [$ugreenMissingDriver !== '' ? 'No driver' : 'Stopped', 'muted'];
+            if (!($ugreenState['running'] ?? false)) [$ugreenPillText, $ugreenPillClass] = [($ugreenState['control_off'] ?? false) ? 'Off' : ($ugreenMissingDriver !== '' ? 'No driver' : 'Stopped'), 'muted'];
           ?>
             <div class="nas-bay" data-bay="<?= $bay ?>">
               <div class="nas-bay-top"><span class="nas-bay-name">Bay <?= $bay ?></span><span class="nas-pill <?= $ugreenPillClass ?>" data-bay-pill><?= ugreen_pro_escape($ugreenPillText) ?></span></div>
-              <span class="nas-bay-role" data-bay-role><?= ugreen_pro_escape($ugreenBay['role'] ?? ($ugreenBay['device'] !== '' ? 'Not in the array' : 'No drive')) ?></span>
+              <span class="nas-bay-role" data-bay-role><?= ugreen_pro_escape(($ugreenState['control_off'] ?? false) ? '—' : ($ugreenBay['role'] ?? ($ugreenBay['device'] !== '' ? 'Not in the array' : 'No drive'))) ?></span>
               <span class="nas-bay-state" data-live="bay<?= $bay ?>"><?= ugreen_pro_escape($ugreenLive["bay$bay"]) ?></span>
               <?php
                 // Bay colours belong to the Drives LEDs settings form (form attribute) but sit in their bay card.
@@ -156,7 +162,7 @@ $tabDescriptions = [
                 <span class="nas-color-feedback" role="status" hidden>Black and transparency are unsupported. Previous colour restored.</span>
                 <?php if (isset($ugreenErrors[$bayKey])): ?><span class="field-error"><?= ugreen_pro_escape($ugreenErrors[$bayKey]) ?></span><?php endif; ?>
               </div>
-              <button type="submit" name="ugreen_pro_bay" value="<?= $bay ?>" aria-label="Identify bay <?= $bay ?>"<?= $ugreenNoControl ? ' disabled' : '' ?>>Identify</button>
+              <button type="submit" name="ugreen_pro_bay" value="<?= $bay ?>" aria-label="Identify bay <?= $bay ?>"<?= $ugreenNoActions ? ' disabled' : '' ?>>Identify</button>
             </div>
           <?php endfor; ?>
         </div>
@@ -258,7 +264,7 @@ $tabDescriptions = [
         <form method="post" class="nas-troubleshooting-actions">
           <input type="hidden" name="csrf_token" value="<?= ugreen_pro_escape((string)($var['csrf_token'] ?? '')) ?>">
           <input type="hidden" name="ugreen_pro_group" value="Advanced Settings">
-          <button type="submit" name="ugreen_pro_action" value="restart">Restart monitor</button>
+          <button type="submit" name="ugreen_pro_action" value="restart"<?= $ugreenControlOff ? ' disabled' : '' ?>>Restart monitor</button>
           <button type="submit" formaction="/plugins/UGREEN-DXP4800Pro-LEDs/diagnostics.php">Download diagnostics</button>
         </form>
         <p>Restart monitor stops and starts the LED monitor with the saved settings. Download diagnostics saves a text report for support requests: plugin, Unraid and kernel versions, drive detection, current state, settings and the last 200 log lines. The report contains no drive serial numbers or MAC addresses.</p>

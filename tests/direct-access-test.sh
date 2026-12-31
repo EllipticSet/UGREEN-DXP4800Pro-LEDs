@@ -225,3 +225,43 @@ bash "$sim/monitor" release
 led 0 'off *'
 [[ ! -e $direct_file ]] || die 'release must forget the bus'
 echo 'Night mode, stop, shutdown and removal passed.'
+
+# LED control off: Power on in its colour, LAN and drives off, driver released, no monitor.
+export UGREEN_PRO_CONFIG=$sim/settings.cfg UGREEN_PRO_LOG_FILE=$sim/control.log
+touch "$UGREEN_PRO_CONFIG"
+mkdir -p "$sim/sys/class/dmi/id"
+echo 'DXP4800 Pro' > "$sim/sys/class/dmi/id/product_name"
+php() { printf "LED_CONTROL=%s\nPOWER_COLOR='10 20 30'\nPOWER_BRIGHTNESS=%s\n" "$control" "$power"; }
+modprobe() { :; }
+udevadm() { :; }
+export -f php modprobe udevadm
+export control=0 power=179
+control_status() { local status=0; bash "$sim/monitor" status > "$sim/log" || status=$?; echo "$status"; }
+for id in 0 1 2 3 4 5; do echo 'breath 255 1 2 3 1000 2000' > "$sim/mcu/$id"; done
+echo 0 > "$sim/run/ugreen-pro-leds.direct"
+bash "$sim/monitor" start > "$sim/log" || die 'control off'
+led 0 'on 179 10 20 30 *'
+for id in 1 2 3 4 5; do led "$id" 'off *'; done
+[[ ! -e $sim/run/ugreen-pro-leds.direct && ! -e $sim/run/ugreen-pro-leds.supervisor ]] || die 'control off must end LED access'
+[[ $(control_status) == 3 ]] || die 'status with control off'
+grep -q 'LED control is off' "$sim/log" && grep -q 'LED control is off' "$UGREEN_PRO_LOG_FILE" || die 'control off report'
+# Shutdown and removal leave the LEDs unchanged.
+before=$(commands)
+bash "$sim/monitor" shutdown
+bash "$sim/monitor" release
+[[ $(commands) == "$before" ]] || die 'control off must leave the LEDs unchanged'
+power=0 bash "$sim/monitor" start > /dev/null
+led 0 'off *'
+# A client created by this plugin is released; one of another driver is left alone.
+client=$sim/sys/bus/i2c/devices/0-003a
+mkdir "$client"; echo other > "$client/name"
+before=$(commands)
+bash "$sim/monitor" start > "$sim/log" || die 'control off beside another driver'
+grep -q 'Another driver uses the LED controller' "$sim/log" && [[ $(commands) == "$before" && $(control_status) == 3 ]] || die 'foreign driver'
+rm -r "$client"
+# A rejected command is an error, and control does not count as off.
+touch "$sim/mcu/broken"
+if bash "$sim/monitor" start > "$sim/log" 2>&1; then die 'rejected commands must fail'; fi
+[[ $(control_status) == 1 ]] || die 'status after a failure'
+rm "$sim/mcu/broken"
+echo 'LED control off keeps Power on, turns the other LEDs off and ends LED access.'

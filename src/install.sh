@@ -169,12 +169,17 @@ if ! grep -q '^NIGHT_MODE=' "$plugin/settings.cfg" &&
   [[ ${mapping%)} == '1 2 3 4' ]] || detail "ATA mapping migrated from ${mapping%)} to 1 2 3 4."
 fi
 step 7 'Starting LED monitor'
-if (( driver_missing )) && ! pgrep -x emhttpd >/dev/null; then
+# LED control turned off in LED Settings stays off after updates and restarts.
+control_off=0
+if grep -q '^LED_CONTROL=0$' "$plugin/settings.cfg"; then control_off=1; fi
+if (( control_off )); then
+  /usr/local/sbin/ugreen-pro-leds start | sed "s/^/      /" || detail 'The LEDs could not be set; the LED monitor stays off.'
+elif (( driver_missing )) && ! pgrep -x emhttpd >/dev/null; then
   /usr/local/sbin/ugreen-pro-leds start | sed "s/^/      /" || direct_failed=1
 else
   /usr/local/sbin/ugreen-pro-leds start | sed "s/^/      /"
 fi
-if (( driver_missing )); then
+if (( driver_missing && ! control_off )); then
   level=normal
   text='The front-panel LEDs use direct access with simplified activity flashing. A notification follows when a plugin update provides the driver.'
   if (( direct_failed )); then
@@ -226,7 +231,9 @@ previous=''
 [[ -z $old_version || $old_version == "$version" ]] || previous=" (previous: $old_version)"
 rule=------------------------------------------------------------
 printf '\n%s\n' "$rule"
-if (( driver_missing )); then
+if (( control_off )); then
+  printf ' %s\n' 'UGREEN DXP4800 Pro LEDs is installed.' "Version: $version$previous" 'LED control is off: enable it in LED Settings, under Advanced Settings'
+elif (( driver_missing )); then
   summary='UGREEN DXP4800 Pro LEDs is installed with direct LED access.'
   (( ! direct_failed )) || summary='UGREEN DXP4800 Pro LEDs is installed without LED control.'
   printf ' %s\n' "$summary" "Version: $version$previous" \

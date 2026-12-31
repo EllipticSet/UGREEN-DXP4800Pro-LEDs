@@ -99,7 +99,7 @@
   if (typeof window === 'undefined' || window.ugreenControls) return;
   window.ugreenControls = true;
   const SWATCHES = ['#ffffff', '#3ba8ff', '#22c55e', '#ffa500', '#ff0000', '#a855f7'];
-  const SEGMENTED = ['PREVIEW_LIVE_DEFAULT', 'DISK_COLOR_PER_BAY', 'DISK_STANDBY_BREATHING', 'DISK_SECTOR_WARNINGS', 'DISK_ACTIVITY_STYLE', 'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_KEEP_WARNINGS'];
+  const SEGMENTED = ['LED_CONTROL', 'PREVIEW_LIVE_DEFAULT', 'DISK_COLOR_PER_BAY', 'DISK_STANDBY_BREATHING', 'DISK_SECTOR_WARNINGS', 'DISK_ACTIVITY_STYLE', 'BRIGHTNESS_MODE', 'NIGHT_MODE', 'NIGHT_KEEP_WARNINGS'];
   const fire = field => ['input', 'change'].forEach(type => field.dispatchEvent(new Event(type, { bubbles: true })));
   const make = (tag, className, text) => {
     const element = document.createElement(tag);
@@ -446,7 +446,7 @@
     if (!state) return;
     const values = saved();
     if (state.running) setText('[data-live="monitor"]', `Running, controller ${state.controller || 'unknown'}${state.missing_driver ? ', direct LED access' : ''}`, 'ok');
-    else document.querySelectorAll('[data-live="monitor"], [data-live="lan"]').forEach(element => { element.classList.remove('ok'); element.classList.add('bad'); });
+    else document.querySelectorAll('[data-live="monitor"], [data-live="lan"]').forEach(element => { element.classList.remove('ok', 'bad', 'muted'); element.classList.add(state.control_off ? 'muted' : 'bad'); });
     setText('[data-state="night"]', values.NIGHT_MODE !== '1' ? 'Disabled' : state.night ? 'Active' : 'Inactive', state.night ? 'warn' : '');
     const network = state.network;
     if (network) {
@@ -468,7 +468,7 @@
     }
     document.querySelectorAll('.nas-bay[data-bay]').forEach(card => {
       const bay = state.bays?.[card.dataset.bay];
-      const [label, tone] = !state.running ? [state.missing_driver ? 'No driver' : 'Stopped', 'muted'] : BAYS[bay?.mode] || [bay?.mode || 'Starting', 'muted'];
+      const [label, tone] = !state.running ? [state.control_off ? 'Off' : state.missing_driver ? 'No driver' : 'Stopped', 'muted'] : BAYS[bay?.mode] || [bay?.mode || 'Starting', 'muted'];
       setText(`.nas-bay[data-bay="${card.dataset.bay}"] [data-bay-pill]`, label, tone);
       if (bay) setText(`.nas-bay[data-bay="${card.dataset.bay}"] [data-bay-role]`, bay.role || (bay.device ? 'Not in the array' : bay.mode === 'disabled' ? 'Bay disabled' : 'No drive'));
     });
@@ -590,7 +590,9 @@
     const live = view.mode === 'live' ? view.live : null;
     const leds = {};
     if (view.mode === 'live' && !live?.running) {
+      // LED control off leaves only Power on, without night mode.
       ['power', 'lan', 'disk1', 'disk2', 'disk3', 'disk4'].forEach(key => { leds[key] = { color: settings.DISK_COLOR, level: 0, anim: '', state: 'off' }; });
+      if (live?.control_off) leds.power = { color: settings.POWER_COLOR, level: level(settings, settings.POWER_BRIGHTNESS, false), anim: '', state: 'on' };
       return { leds, night: false };
     }
     const scenario = live ? '' : view.scenario;
@@ -632,6 +634,7 @@
     const source = view.mode === 'live' ? 'Live state' : 'Settings preview';
     if (view.mode === 'live' && !view.live) return [source, 'Waiting for the LED monitor state.'];
     if (view.mode === 'live' && !view.live.running) {
+      if (view.live.control_off) return [source, 'LED control is off: Power keeps its colour, the LAN and drive LEDs are off, unless another program changes them.'];
       return [source, view.live.missing_driver ? `LED driver missing for kernel ${view.live.missing_driver} and direct LED access is not running; all LEDs are off.` : 'LED monitor stopped; the LEDs keep their last state or are off.'];
     }
     const { leds } = result;

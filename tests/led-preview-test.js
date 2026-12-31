@@ -103,4 +103,10 @@ result = model({ ...perBay, DISK_COLOR_PER_BAY: '0' }, view());
 assert.ok(disks(result).every(led => led.color === '#ffffff'), 'Disabled Colour per bay uses the healthy colour.');
 // iOS keeps a tapped strip button hovered and focused: the selected outline must outweigh that reset.
 assert.match(css, /button\.nas-strip-item\[type=button\]\.is-current:focus \{ box-shadow: inset 0 0 0 2px #ff8c28; \}/);
+// LED control off keeps only Power on, without night brightness; a stopped monitor shows all LEDs off.
+const offView = view({ mode: 'live', live: { running: false, control_off: true, missing_driver: '', bays: {} } });
+result = model({ ...settings, NIGHT_MODE: '1' }, offView);
+assert.deepEqual([result.leds.power.level, result.leds.power.color, result.leds.lan.level, ...disks(result).map(led => led.level)], [179, '#65e879', 0, 0, 0, 0, 0]);
+assert.match(caption(settings, offView, result)[1], /^LED control is off/);
+assert.equal(model(settings, view({ mode: 'live', live: { running: false } })).leds.power.level, 0);
 console.log('Preview scenarios, live state, night levels and LED timings match the monitor.');
