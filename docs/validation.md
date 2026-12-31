@@ -1,5 +1,9 @@
 # Validation
 
+## Version 2.2.1
+
+Version 2.2.1 supports Unraid 7.4.2-rc.2 and 7.3.7-rc.2, which both use `6.18.71-Unraid`, and retains support for the previously supported Unraid versions. The new module was built against the checksum-pinned `6.18.71-Unraid` archive, using the existing hardening patch. The kernel sources in the archive match upstream 6.18.71 except for the files changed by the Unraid patches, none of which concern I2C or LEDs. Compared with `6.18.68-Unraid`, the kernel configuration is unchanged, and the Intel I801 SMBus driver, I2C core, I2C SMBus and LED class sources and the I2C and LED headers are identical. The settings interface, installer, LED monitor, direct LED access and existing kernel modules are unchanged from 2.2.0.
+
 ## Version 2.2.0
 
 Version 2.2.0 adds direct LED access as a fallback for kernels without a bundled LED module; the kernel modules and the LED commands written through them are unchanged from 2.1.2. The monitor sends the 12-byte legacy frames of `vendor/kmod/led-ugreen.c` with `i2cset`, reads the command status from register 0x80 with `i2cget`, and repeats a rejected command up to five times with the delays of the driver. Direct access is refused while another driver owns address 0x3a. While it is in use, the monitor requests the module checksum of the running kernel from the `main` branch every 6 hours, or after 15 minutes when the request fails, and notifies once per kernel and system start when it exists.

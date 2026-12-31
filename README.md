@@ -84,7 +84,7 @@ Each bay card in the **Drives LEDs** tab has an **Identify** button. The selecte
 | --- | --- |
 | NAS | UGREEN DXP4800 Pro |
 | Unraid | 7.3.2+ |
-| Kernel | `6.18.38-Unraid` (Unraid 7.3.2), `6.18.54-Unraid` (Unraid 7.3.3), `6.18.58-Unraid` (Unraid 7.3.4), `6.18.60-Unraid` (Unraid 7.4.0), `6.18.64-Unraid` (Unraid 7.4.1) or `6.18.68-Unraid` (Unraid 7.4.2-rc.1) |
+| Kernel | `6.18.38-Unraid` (Unraid 7.3.2), `6.18.54-Unraid` (Unraid 7.3.3), `6.18.58-Unraid` (Unraid 7.3.4), `6.18.60-Unraid` (Unraid 7.3.5 and 7.4.0), `6.18.64-Unraid` (Unraid 7.3.6 and 7.4.1), `6.18.68-Unraid` (Unraid 7.3.7-rc.1 and 7.4.2-rc.1) or `6.18.71-Unraid` (Unraid 7.3.7-rc.2 and 7.4.2-rc.2) |
 
 The installer checks the NAS model through DMI and selects the bundled LED module that exactly matches the running kernel. Unraid 7.3.2 or later is required, and the LED module is available only for the kernels listed above. Prereleases (alpha, beta and release candidates) pass the version check; a prerelease counts as earlier than its release, so prereleases of 7.3.2 are not supported. All modules are included; the installer selects the correct one automatically, including after an Unraid upgrade or rollback.
 
