@@ -15,6 +15,8 @@ ready_file=/run/ugreen-pro-leds.ready
 supervisor_file=${UGREEN_PRO_SUPERVISOR_FILE:-/run/ugreen-pro-leds.supervisor}
 # Written once LED control has started, so a failed start is not repeated.
 started_file=${UGREEN_PRO_STARTED_FILE:-/run/ugreen-pro-leds.started}
+# Present while LED control is off in LED Settings and the LEDs were left in that state.
+control_off_file=${UGREEN_PRO_CONTROL_OFF_FILE:-/run/ugreen-pro-leds.control-off}
 log_file=${UGREEN_PRO_LOG_FILE:-/var/log/ugreen-pro-leds.log}
 status_dir=${UGREEN_PRO_STATUS_DIR:-/run/ugreen-pro-leds.status}
 identify_file=${UGREEN_PRO_IDENTIFY_FILE:-/run/ugreen-pro-leds.identify}
@@ -46,6 +48,7 @@ OFFLINE_RECHECK_INTERVAL=15
 LOG_MAX_BYTES=1048576
 LOG_KEEP_LINES=2000
 
+LED_CONTROL=1
 POWER_COLOR='255 255 255'
 POWER_BRIGHTNESS=179
 NIGHT_MODE=0
@@ -78,7 +81,7 @@ POLL_INTERVAL=0.5
 REFRESH_INTERVAL=15
 DISK_STATUS_INTERVAL=60
 
-if [[ -f $config_file && ( ${1:-} == run || ${1:-} == shutdown || ${1:-} == detect ) ]]; then
+if [[ -f $config_file && ( ${1:-} == run || ${1:-} == start || ${1:-} == shutdown || ${1:-} == detect ) ]]; then
   # Parse known settings and validate before sourcing canonical shell output.
   # Stop/status must remain usable even if an administrator damaged the config.
   if canonical=$(php /usr/local/emhttp/plugins/UGREEN-DXP4800Pro-LEDs/settings-cli.php "$config_file"); then
@@ -87,6 +90,8 @@ if [[ -f $config_file && ( ${1:-} == run || ${1:-} == shutdown || ${1:-} == dete
     echo 'Invalid settings; refusing to start.' >&2; exit 1
   elif [[ ${1:-} == shutdown ]]; then
     echo 'Invalid settings; using default power colour for shutdown.' >&2
+  elif [[ ${1:-} == start ]]; then
+    : # The monitor started below reports the invalid settings.
   else
     echo 'Invalid settings; using default network interface selection.' >&2
   fi
@@ -261,6 +266,36 @@ setup_direct() {
   printf '%s\n' "$direct_bus" > "$direct_file"
   log "$1 LED MCU controlled on $found by direct access; activity flashing is simplified."
   write_status controller "$found"
+}
+
+# LED control off: release the LED driver, keep Power on in its colour and turn
+# off the LAN and drive LEDs once. Afterwards nothing here uses the controller.
+control_off() {
+  local path led level=$POWER_BRIGHTNESS
+  model_check
+  require_commands i2cget i2cset modprobe flock
+  modprobe i2c-dev
+  modprobe i2c-i801
+  if command -v udevadm >/dev/null; then udevadm settle --timeout=5 || true; fi
+  release_driver || fail 'The LED driver could not be released. Reboot to finish turning LED control off.'
+  for path in /sys/class/i2c-dev/i2c-*; do
+    [[ -r $path/name && $(cat "$path/name") == *'SMBus I801 adapter'* && -e /sys/bus/i2c/devices/${path##*/i2c-}-003a ]] || continue
+    log 'LED control is off. Another driver uses the LED controller; the LEDs were not changed.'
+    rm -f -- "$direct_file"
+    return 0
+  done
+  find_controller direct
+  direct_bus=${found#i2c-}
+  # As in run(), switch Power off first so that an explicit on command is sent.
+  direct_show power "$POWER_COLOR" 0 || fail 'The LED controller did not accept the Power LED state.'
+  pause 0.1
+  direct_show power "$POWER_COLOR" "$level" || fail 'The LED controller did not accept the Power LED state.'
+  for led in netdev disk1 disk2 disk3 disk4; do
+    direct_show "$led" "$POWER_COLOR" 0 || fail "The LED controller did not accept the $led LED state."
+  done
+  # Shutdown and removal leave the LEDs unchanged while control is off.
+  rm -f -- "$direct_file"
+  log 'LED control is off. The LAN and drive LEDs are off; Power keeps its colour and brightness.'
 }
 
 # Unregister the controller and unload the driver when this plugin loaded them.
@@ -1129,6 +1164,17 @@ case ${1:-} in
   run) run ;;
   supervise) supervise ;;
   start)
+    if [[ $LED_CONTROL == 0 ]]; then
+      rm -f -- "$control_off_file"
+      "$0" stop
+      exec 9> "$lock_file"
+      flock -w 15 9 || fail 'LED monitor did not stop.'
+      # A failure ends the command here through pipefail.
+      (control_off) 2>&1 | tee -a "$log_file"
+      : > "$control_off_file"
+      exit 0
+    fi
+    rm -f -- "$control_off_file"
     if running_pid >/dev/null && [[ -f $ready_file ]]; then
       echo 'UGREEN Pro LED monitor is already running.'
       exit 0
@@ -1156,6 +1202,7 @@ case ${1:-} in
     fi
     ;;
   shutdown)
+    [[ $LED_CONTROL != 0 ]] || exit 0
     "$0" stop
     flock -w 10 "$lock_file" true || true
     if [[ -w /sys/class/leds/power/blink_type ]]; then
@@ -1180,7 +1227,11 @@ case ${1:-} in
     fi
     ;;
   status)
-    if running_pid >/dev/null && [[ -f $ready_file ]]; then
+    # Exit status 3: stopped because LED control is off.
+    if [[ -f $control_off_file ]]; then
+      echo 'LED control is off in LED Settings; the UGREEN Pro LED monitor is not running.'
+      exit 3
+    elif running_pid >/dev/null && [[ -f $ready_file ]]; then
       if [[ -f $direct_file ]]; then echo 'UGREEN Pro LED monitor is running with direct LED access.'
       else echo 'UGREEN Pro LED monitor is running.'; fi
     elif [[ -d /usr/local/lib/ugreen-pro-leds && ! -f /usr/local/lib/ugreen-pro-leds/$(uname -r)/led-ugreen.ko ]]; then

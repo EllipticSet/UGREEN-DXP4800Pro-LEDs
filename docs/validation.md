@@ -1,5 +1,11 @@
 # Validation
 
+## Version 2.2.2
+
+Version 2.2.2 adds the LED control setting; the kernel modules are unchanged from 2.2.1. Apply saves `LED_CONTROL` in the settings file and runs the monitor command again. With LED control off, `start` stops the monitor, releases `led-ugreen`, which turns off every LED, and then sets Power on and the LAN and drive LEDs off once with the commands of direct LED access. Nothing uses the controller afterwards, and the shutdown hook and the removal leave the LEDs unchanged. If another driver owns address 0x3a, the LEDs are not changed.
+
+The direct access regression covers the LED state, the exit status, shutdown, removal, Power brightness 0, another driver at the controller address and rejected commands. The installation regression covers updates with LED control off, also without a matching module, and the removal regression covers removal with LED control off. The settings regressions cover the setting, its place in Advanced Settings and the page with LED control off. A local Chromium check with a simulated monitor covers disabling and enabling it with Apply, a change of the Power colour while it is off, a failed change and Restore tab defaults. The setting was not tested on a DXP4800 Pro at the time of writing.
+
 ## Version 2.2.1
 
 Version 2.2.1 supports Unraid 7.4.2-rc.2 and 7.3.7-rc.2, which both use `6.18.71-Unraid`, and retains support for the previously supported Unraid versions. The new module was built against the checksum-pinned `6.18.71-Unraid` archive, using the existing hardening patch. The kernel sources in the archive match upstream 6.18.71 except for the files changed by the Unraid patches, none of which concern I2C or LEDs. Compared with `6.18.68-Unraid`, the kernel configuration is unchanged, and the Intel I801 SMBus driver, I2C core, I2C SMBus and LED class sources and the I2C and LED headers are identical. The settings interface, installer, LED monitor, direct LED access and existing kernel modules are unchanged from 2.2.0.

@@ -8,7 +8,11 @@ step() { printf '[%s/5] %s\n' "$1" "$2"; }
 detail() { printf '      %s\n' "$*"; }
 echo "Removing UGREEN DXP4800 Pro LEDs $version"
 step 1 'Stopping LED monitor'
-if /usr/local/sbin/ugreen-pro-leds status >/dev/null 2>&1; then
+if [[ -f /run/ugreen-pro-leds.control-off ]]; then
+  # LED control is off: another program may use the LEDs, so they are not changed.
+  detail 'LED control is off; the LEDs are left unchanged.'
+  rm -f /run/ugreen-pro-leds.control-off
+elif /usr/local/sbin/ugreen-pro-leds status >/dev/null 2>&1; then
   /usr/local/sbin/ugreen-pro-leds stop
   detail 'LED monitor stopped; LAN and drive LEDs turned off.'
 else

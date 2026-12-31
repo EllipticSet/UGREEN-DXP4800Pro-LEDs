@@ -1,3 +1,6 @@
+###2.2.2
+- Add LED control in Advanced Settings, under Monitoring, enabled by default. Disabling it stops the LED monitor and releases the LED driver: Power stays on in its colour, and the LAN and drive LEDs turn off. The choice is kept after updates and restarts, and the shutdown indication is not shown. Settings can still be changed; except for Power, they take effect when LED control is enabled again.
+
 ###2.2.1
 - Add Unraid 7.4.2-rc.2 and 7.3.7-rc.2 support with a rebuilt driver for 6.18.71-Unraid.
 - Retain support for the previously supported Unraid versions.
