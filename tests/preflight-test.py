@@ -20,14 +20,14 @@ pgrep() { return 1; }
 export -f upgradepkg flock smartctl sha256sum uname installpkg removepkg modinfo modprobe php timeout ip pgrep
 '''
  modules=p/'modules'
- for kernel in ['6.18.38-Unraid','6.18.54-Unraid','6.18.58-Unraid','6.18.60-Unraid','6.18.64-Unraid','6.18.68-Unraid']:
+ for kernel in ['6.18.38-Unraid','6.18.54-Unraid','6.18.58-Unraid','6.18.60-Unraid','6.18.64-Unraid','6.18.68-Unraid','6.18.71-Unraid']:
   (modules/kernel).mkdir(parents=True)
   (modules/kernel/'led-ugreen.ko').touch()
  def run(kernel='6.18.38-Unraid', vermagic=None):
   return subprocess.run([bash,'-c',mocks+f'source "{script}" "{modules}"'],env={**os.environ,'TEST_KERNEL':kernel, 'TEST_VERMAGIC':vermagic or kernel+' SMP'},capture_output=True,text=True)
  r=run();assert r.returncode==0,r.stderr
  for text in ['System: Unraid 7.3.2, kernel 6.18.38-Unraid, model DXP4800 Pro','Model: supported','Unraid version: supported (7.3.2 or later)',
-              'LED driver: 6.18.38-Unraid (bundled: 6.18.38-Unraid, 6.18.54-Unraid, 6.18.58-Unraid, 6.18.60-Unraid, 6.18.64-Unraid, 6.18.68-Unraid)','Required commands: available',
+              'LED driver: 6.18.38-Unraid (bundled: 6.18.38-Unraid, 6.18.54-Unraid, 6.18.58-Unraid, 6.18.60-Unraid, 6.18.64-Unraid, 6.18.68-Unraid, 6.18.71-Unraid)','Required commands: available',
               'Competing LED plugins and monitors: none','Kernel components: available','LED controller address 0x3a: free']:
   assert '      '+text in r.stdout,(text,r.stdout)
  assert '<' not in r.stdout and '>' not in r.stdout
@@ -54,6 +54,10 @@ export -f upgradepkg flock smartctl sha256sum uname installpkg removepkg modinfo
  (p/'etc/unraid-version').write_text('version="7.4.2-rc.1"\n')
  assert run('6.18.68-Unraid').returncode==0,run('6.18.68-Unraid').stderr
  assert run('6.18.68-Unraid', '6.18.64-Unraid SMP').returncode!=0
+ for version in ['7.4.2-rc.2','7.3.7-rc.2']:
+  (p/'etc/unraid-version').write_text(f'version="{version}"\n')
+  assert run('6.18.71-Unraid').returncode==0,run('6.18.71-Unraid').stderr
+  assert run('6.18.71-Unraid', '6.18.68-Unraid SMP').returncode!=0
  (p/'etc/unraid-version').write_text('version="7.3.3"\n')
  assert run('6.18.54-Unraid').returncode==0,run('6.18.54-Unraid').stderr
  r=run('6.18.54-Unraid', '6.18.38-Unraid SMP');assert r.returncode==3 and 'Wrong LED module release for kernel 6.18.54-Unraid.' in r.stderr,r.stderr
@@ -63,7 +67,7 @@ export -f upgradepkg flock smartctl sha256sum uname installpkg removepkg modinfo
  # install.sh then installs with direct LED access.
  r=run('6.18.39-Unraid');assert r.returncode==3,(r.returncode,r.stderr)
  assert r.stderr=='No packaged LED module for kernel 6.18.39-Unraid.\n',r.stderr
- assert '      LED driver: missing for 6.18.39-Unraid (bundled: 6.18.38-Unraid, 6.18.54-Unraid, 6.18.58-Unraid, 6.18.60-Unraid, 6.18.64-Unraid, 6.18.68-Unraid)' in r.stdout,r.stdout
+ assert '      LED driver: missing for 6.18.39-Unraid (bundled: 6.18.38-Unraid, 6.18.54-Unraid, 6.18.58-Unraid, 6.18.60-Unraid, 6.18.64-Unraid, 6.18.68-Unraid, 6.18.71-Unraid)' in r.stdout,r.stdout
  assert '      LED controller address 0x3a: free' in r.stdout,r.stdout
  assert not (p/'notified').exists()
  (p/'sys/class/dmi/id/product_name').write_text('DXP4800 GT\n')

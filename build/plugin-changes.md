@@ -1,3 +1,7 @@
+###2.2.1
+- Add Unraid 7.4.2-rc.2 and 7.3.7-rc.2 support with a rebuilt driver for 6.18.71-Unraid.
+- Retain support for the previously supported Unraid versions.
+
 ###2.2.0
 - Control the LEDs without the LED driver when no bundled driver matches the running kernel, for example after an Unraid update. The LED monitor then sends the same commands directly to the LED controller. Colours, brightness, night mode, standby breathing, warnings, Identify and the shutdown indication work as with the driver; drive and LAN activity flashing is simplified. LED Settings and an Unraid notification report this state. The plugin checks every 6 hours whether an update provides the matching driver and sends one notification when it is available; updating to that version restores the driver without a reboot.
 - Allow a manual installation on a kernel without a bundled LED driver when direct LED access works. Previously it failed.
